@@ -1,0 +1,55 @@
+LCDControl Studio - Licença de uso não comercial
+Copyright (c) 2026 RafJaeger. Todos os direitos reservados, exceto os concedidos abaixo.
+
+PERMITIDO, de graça:
+- baixar, instalar e usar o LCDControl Studio;
+- estudar e modificar o código para uso próprio;
+- compartilhar cópias, originais ou modificadas, SEM cobrar nada,
+  mantendo este aviso de licença e o crédito ao autor (RafJaeger).
+
+PROIBIDO:
+- vender, revender, alugar ou cobrar de qualquer forma pelo LCDControl Studio,
+  por versões modificadas dele ou por partes do código;
+- vender qualquer coisa relacionada ao app: layouts, páginas (.lcdpage), perfis,
+  temas, pacotes, instaladores, suporte pago ou serviços baseados nele;
+- incluir o app ou o código em qualquer produto, serviço ou pacote pago;
+- distribuir o app atrás de pagamento, assinatura, doação obrigatória ou
+  encurtadores/links com anúncio para baixar;
+- remover este aviso ou o crédito ao autor.
+
+Qualquer uso comercial só com autorização por escrito do autor.
+
+O software é fornecido "como está", sem garantia de nenhum tipo. O autor não se
+responsabiliza por danos causados pelo uso.
+
+Terceiros: o Logitech LCD/LED SDK pertence à Logitech e não faz parte deste projeto.
+Os GIFs da pasta Assets pertencem aos seus autores.
+
+----------------------------------------------------------------------------
+
+LCDControl Studio - Non-commercial license
+Copyright (c) 2026 RafJaeger. All rights reserved, except as granted below.
+
+ALLOWED, free of charge:
+- download, install and use LCDControl Studio;
+- study and modify the code for your own use;
+- share copies, original or modified, WITHOUT charging anything,
+  keeping this license notice and the credit to the author (RafJaeger).
+
+NOT ALLOWED:
+- selling, reselling, renting or charging in any way for LCDControl Studio,
+  for modified versions of it or for parts of the code;
+- selling anything related to the app: layouts, pages (.lcdpage), profiles,
+  themes, bundles, installers, paid support or services based on it;
+- including the app or its code in any paid product, service or bundle;
+- distributing the app behind a payment, subscription, required donation or
+  ad-based download links;
+- removing this notice or the credit to the author.
+
+Any commercial use requires written permission from the author.
+
+The software is provided "as is", without warranty of any kind. The author is not
+liable for any damage caused by its use.
+
+Third parties: the Logitech LCD/LED SDK belongs to Logitech and is not part of this
+project. The GIFs in the Assets folder belong to their authors.

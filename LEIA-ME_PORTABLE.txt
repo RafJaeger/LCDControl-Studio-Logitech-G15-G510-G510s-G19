@@ -24,3 +24,8 @@ Observações
   Assim, se o driver da Logitech travar durante um jogo, o app continua funcionando.
 - O idioma (Português / English) fica em Configurações.
 - Se um sensor não existir no seu PC, aparece "--" ou "N/A".
+
+Licença
+-------
+Uso livre e gratuito. É proibido vender o app ou qualquer coisa relacionada a ele.
+Veja o arquivo LICENSE.

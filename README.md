@@ -65,6 +65,14 @@ O texto rola devagar quando o nome não cabe. A velocidade fica em **Configuraç
 
 Basta rodar `build.bat`. Usa o compilador C# que já vem no Windows (.NET Framework 4), sem instalar nada.
 
+## Licença
+
+Uso livre e gratuito, inclusive para modificar e compartilhar de graça, com crédito ao autor.
+**É proibido vender** o app, versões modificadas ou qualquer coisa relacionada a ele (layouts, páginas, perfis, pacotes, suporte pago...).
+Detalhes no arquivo [LICENSE](LICENSE).
+
+*Free to use, modify and share for free, with credit. Selling the app or anything related to it is not allowed. See [LICENSE](LICENSE).*
+
 ## Palavras-chave
 
 LCDStudio, LcdStudio, LCDSirReal, Logitech LCD, Logitech G510, G510s, G19, G15, g510 audio visualizer, g510 LCD, teclado Logitech LCD, MSI Afterburner FPS, RTSS, CPU temperature LCD, pixel GIF LCD, custom LCD layout.
