@@ -99,6 +99,7 @@ namespace LCDControlStudio
             new WidgetDef("Rede grafico", "Rede gráfico", "Rede", 70, 16),
             new WidgetDef("Bluetooth estado", "Bluetooth", "Rede", 40, 7),
 
+            new WidgetDef("Musica tocando", "Música tocando (Spotify, YouTube...)", "Audio", 150, 7),
             new WidgetDef("Espectro", "Espectro (barras)", "Audio", 150, 16),
             new WidgetDef("Fogo do som", "Fogo do som", "Audio", 160, 24),
             new WidgetDef("Oceano", "Oceano (ondas sobem com o grave)", "Audio", 160, 43),

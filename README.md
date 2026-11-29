@@ -39,12 +39,20 @@ No G19, as setas trocam de página e ▲ ▼ OK Cancelar fazem as ações dos bo
 
 O que dá para colocar na tela:
 
-- **Hora e data**: relógio grande, relógio de ponteiros, data, dia da semana, tempo ligado, música tocando (Spotify, YouTube Music, YouTube...).
+- **Hora**: relógio grande, relógio de ponteiros, data, dia da semana, tempo ligado.
 - **Sistema e PC**: CPU, GPU, RAM, disco, temperaturas, clocks, VRAM, ventoinha, consumo, frametime, FPS, processos, bateria, IP, qualquer sensor do Afterburner.
-- **Áudio**: espectro (16 estilos), onda, VU de ponteiro, VU de barras, graves/médios/agudos, fogo, oceano, plasma, chuva digital, montanhas, fogos de artifício, partículas.
+- **Áudio**: música tocando, espectro (16 estilos), onda, VU de ponteiro, VU de barras, graves/médios/agudos, fogo, oceano, plasma, chuva digital, montanhas, fogos de artifício, partículas.
 - **Barras**: 36 estilos (LED, cápsula, régua, termômetro, bateria, deslizante, com pico, valor dentro...).
 - **Formas e ícones**: molduras, molduras com título, linhas, círculos, setas, ícones pixel, imagens e GIFs.
 - **Fontes pixel**: 5x7, mini 3x5, negrito, largo, alto, itálico, vazado, em grade, dígitos de relógio.
+
+### Música tocando
+
+Mostra o nome da música e do artista que estão tocando no PC: YouTube Music, Spotify, YouTube, Deezer, players do navegador, foobar2000, AIMP, VLC...
+Funciona mesmo com a música numa aba de fundo, porque lê os controles de mídia do Windows.
+
+Para adicionar: **Editar tela → Áudio → Música tocando**. Ou use as páginas prontas do **Botão 3** (Player 1, 2 e 3), que já vêm com ela.
+O texto rola devagar quando o nome não cabe. A velocidade fica em **Configurações → Velocidade do texto rolando**.
 
 ## Outros recursos
 
