@@ -20,12 +20,24 @@ namespace LCDControlStudio
 {
     internal static class Program
     {
+        /// <summary>Modo de teste: LCDCS_PREVIEW_ONLY=1 abre so a previa, sem tocar no LCD nem nos LEDs.</summary>
+        public static readonly bool PreviewOnly = Environment.GetEnvironmentVariable("LCDCS_PREVIEW_ONLY") == "1";
+
         [STAThread]
         private static void Main(string[] args)
         {
             if (args.Length > 0 && args[0].Equals("--temp-probe", StringComparison.OrdinalIgnoreCase))
             {
                 TemperatureProbeProcess.Run(args.Length > 1 ? args[1] : "");
+                return;
+            }
+
+            if (args.Length > 1 && args[0].Equals("--now-playing", StringComparison.OrdinalIgnoreCase))
+            {
+                // Diagnóstico: grava no arquivo o que o Windows informa estar tocando.
+                bool playing;
+                string song = MediaSessionReader.TryRead(out playing);
+                File.WriteAllText(args[1], (song ?? "(nada)") + " | tocando=" + playing);
                 return;
             }
 
@@ -46,10 +58,41 @@ namespace LCDControlStudio
                 return;
             }
 
+            if (args.Length > 1 && args[0].Equals("--wait", StringComparison.OrdinalIgnoreCase))
+            {
+                // Reinício (troca de idioma): espera a cópia anterior fechar antes de abrir.
+                try { Process.GetProcessById(int.Parse(args[1])).WaitForExit(8000); }
+                catch { }
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            // Números com ponto decimal (15.7GB): a fonte pixel do LCD não tem vírgula.
+            System.Globalization.CultureInfo culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.CurrentCulture.Clone();
+            culture.NumberFormat = System.Globalization.CultureInfo.InvariantCulture.NumberFormat;
+            System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture;
+            string dumpPages = Environment.GetEnvironmentVariable("LCDCS_DUMP_PAGES");
+            if (PreviewOnly && !string.IsNullOrEmpty(dumpPages))
+            {
+                using (MainForm form = new MainForm())
+                {
+                    System.Threading.Thread.Sleep(1500);
+                    form.DumpPages(dumpPages);
+                }
+                return;
+            }
+            string dump = Environment.GetEnvironmentVariable("LCDCS_DUMP_STYLES");
+            if (PreviewOnly && !string.IsNullOrEmpty(dump))
+            {
+                using (MainForm form = new MainForm())
+                {
+                    form.DumpStyleSheet(dump);
+                }
+                return;
+            }
             bool created;
-            using (Mutex singleInstance = new Mutex(true, @"Local\LCDControlStudio_G510_G19_SingleInstance", out created))
+            using (Mutex singleInstance = new Mutex(true, PreviewOnly ? @"Local\LCDControlStudio_PreviewOnly" : @"Local\LCDControlStudio_G510_G19_SingleInstance", out created))
             {
                 if (!created)
                 {
@@ -62,7 +105,7 @@ namespace LCDControlStudio
         }
     }
 
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         private readonly ResilientLogitechLcdDriver lcd = new ResilientLogitechLcdDriver();
         private readonly AudioMeter audio = new AudioMeter();
@@ -121,28 +164,13 @@ namespace LCDControlStudio
         private readonly Dictionary<string, Bitmap> scaledImageCache = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> imageFrameIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Random random = new Random();
-        private static readonly object[] PageItems =
-        {
-            "Dashboard", "Dashboard 2", "Dashboard 3",
-            "System", "System 2", "System 3",
-            "Player",
-            "Meters", "Meters 2", "Meters XP",
-            "Custom 1", "Custom 2", "Custom 3", "Custom 4", "Custom 5"
-        };
-        private static readonly object[] WidgetItems =
-        {
-            "Texto", "Data", "Hora", "FPS texto",
-            "CPU texto", "CPU %", "CPU barra", "CPU cores", "CPU temp",
-            "GPU texto", "GPU %", "GPU barra", "GPU temp",
-            "RAM texto", "RAM %", "RAM barra",
-            "Rede estado", "Net in barra", "Bluetooth estado", "Volume barra",
-            "Audio barras", "Speaker visualizer", "XP visualizer", "XP stereo bars", "XP oscilloscope",
-            "VU digital", "VU duplo", "VU analogico duplo", "Imagem/GIF",
-            "Rectangle", "Square", "Circle"
-        };
         private static readonly LcdPage[] DashboardPages = { LcdPage.Dashboard, LcdPage.DashboardAlt, LcdPage.DashboardCompact };
         private static readonly LcdPage[] SystemPages = { LcdPage.SystemDetail, LcdPage.SystemAlt, LcdPage.SystemCompact };
         private static readonly LcdPage[] MeterPages = { LcdPage.AudioDetail, LcdPage.AudioAlt, LcdPage.AudioXp };
+        private static readonly LcdPage[] PlayerPages = { LcdPage.Player, LcdPage.Player2, LcdPage.Player3 };
+        private static readonly LcdPage[] VisualPages = { LcdPage.Visual1, LcdPage.Visual2, LcdPage.Visual3 };
+        private static readonly LcdPage[] NetPages = { LcdPage.Net1, LcdPage.Net2, LcdPage.Net3 };
+        private static readonly LcdPage[] InfoPages = { LcdPage.Info1, LcdPage.Info2, LcdPage.Info3 };
         private static readonly LcdPage[] CustomPages = { LcdPage.Custom1, LcdPage.Custom2, LcdPage.Custom3, LcdPage.Custom4, LcdPage.Custom5 };
 
         private LcdPage page = LcdPage.Dashboard;
@@ -150,7 +178,10 @@ namespace LCDControlStudio
         private string lastButtonState = "";
         private bool connectedMono;
         private bool connectedColor;
-        private float[] spectrum = new float[28];
+        private float[] spectrum = new float[AudioMeter.SpectrumBands];
+        private readonly float[] spectrumRaw = new float[AudioMeter.SpectrumBands];
+        private readonly float[] spectrumPeaks = new float[AudioMeter.SpectrumBands];
+        private readonly float[] waveSamples = new float[320];
         private int animationTick;
         private int systemPage;
         private int playerPage;
@@ -192,47 +223,44 @@ namespace LCDControlStudio
             Text = "LCDControl Studio - g510/g510s/g19/g15";
             ApplyApplicationIcon();
             toastWatcher = new ToastWatcher(ShowLcdNotification);
-            Width = 980;
-            Height = 650;
-            MinimumSize = new Size(900, 580);
+            Width = 1180;
+            Height = 760;
+            MinimumSize = new Size(1040, 680);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9F);
             BackColor = Color.FromArgb(18, 22, 25);
             ForeColor = Color.WhiteSmoke;
             systemPage = 0;
 
+            Lang.LoadFromSettings(SettingsPath());
+            InitDefaultRegistry();
             BuildUi();
+            Lang.TranslateTree(this);
             LoadDefaultDashboardLayout();
             LoadSettings();
             InitializeServices();
 
-            timer.Interval = 33;
+            SystemExtras.HighResolutionTimer(true);
+            timer.Interval = 5;
             timer.Tick += delegate { Tick(); };
             timer.Start();
+
+            // Teste: LCDCS_TEST_SELECT=Tipo seleciona o primeiro item desse tipo ao abrir (só no modo prévia).
+            string testSelect = Environment.GetEnvironmentVariable("LCDCS_TEST_SELECT");
+            if (Program.PreviewOnly && !string.IsNullOrEmpty(testSelect))
+            {
+                Shown += delegate
+                {
+                    int index = customWidgets.FindIndex(w => w.Type == testSelect);
+                    if (index < 0) { AddWidgetAt(testSelect, 10, 10); index = customWidgets.Count - 1; }
+                    OpenPage(customWidgets[index].Page);
+                    selectedWidgetIndex = index;
+                    RefreshWidgetList();
+                    LoadSelectedWidgetIntoEditor();
+                };
+            }
         }
 
-        protected override void OnFormClosed(FormClosedEventArgs e)
-        {
-            SaveSettings();
-            timer.Stop();
-            toastWatcher.Dispose();
-            lcd.Dispose();
-            audio.Dispose();
-            keyboardLed.Dispose();
-            notifyIcon.Dispose();
-            foreach (Image image in imageCache.Values)
-            {
-                image.Dispose();
-            }
-            imageCache.Clear();
-            imageFrameIndexes.Clear();
-            foreach (Bitmap image in scaledImageCache.Values)
-            {
-                image.Dispose();
-            }
-            scaledImageCache.Clear();
-            base.OnFormClosed(e);
-        }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
@@ -245,516 +273,6 @@ namespace LCDControlStudio
             }
 
             base.OnFormClosing(e);
-        }
-
-        private void BuildUi()
-        {
-            var root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill;
-            root.ColumnCount = 2;
-            root.RowCount = 1;
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            Controls.Add(root);
-
-            var left = new Panel();
-            left.Dock = DockStyle.Fill;
-            left.Padding = new Padding(16);
-            left.BackColor = Color.FromArgb(24, 29, 34);
-            root.Controls.Add(left, 0, 0);
-
-            var title = new Label();
-            title.Text = "LCD Control Studio";
-            title.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
-            title.AutoSize = false;
-            title.Height = 34;
-            title.Dock = DockStyle.Top;
-            left.Controls.Add(title);
-
-            var subtitle = new Label();
-            subtitle.Text = "Editor for g510, g510s, g19 and g15";
-            subtitle.ForeColor = Color.FromArgb(172, 184, 184);
-            subtitle.AutoSize = false;
-            subtitle.Height = 28;
-            subtitle.Dock = DockStyle.Top;
-            left.Controls.Add(subtitle);
-            subtitle.BringToFront();
-
-            var tabs = new TabControl();
-            tabs.Dock = DockStyle.Fill;
-            tabs.Appearance = TabAppearance.Normal;
-            left.Controls.Add(tabs);
-            tabs.BringToFront();
-
-            var tabGeneral = CreateTab("LCD");
-            var tabLed = CreateTab("LED");
-            var tabButtons = CreateTab("Buttons");
-            var tabBars = CreateTab("Bars");
-            var tabEditor = CreateTab("Editor");
-            tabs.TabPages.Add(tabGeneral);
-            tabs.TabPages.Add(tabLed);
-            tabs.TabPages.Add(tabButtons);
-            tabs.TabPages.Add(tabEditor);
-
-            AddLabel(tabGeneral, "LCD page");
-            pageSelector.DropDownStyle = ComboBoxStyle.DropDownList;
-            pageSelector.Items.AddRange(PageItems);
-            pageSelector.SelectedIndexChanged += delegate
-            {
-                if (updatingPageSelector) return;
-                if (pageSelector.SelectedItem != null)
-                {
-                    OpenPage(PageFromName(pageSelector.SelectedItem.ToString()));
-                }
-            };
-            AddControl(tabGeneral, pageSelector);
-
-            sendToLcd.Text = "Live LCD updates";
-            sendToLcd.Checked = true;
-            sendToLcd.AutoSize = true;
-            sendToLcd.CheckedChanged += delegate { SaveSettings(); };
-            AddControl(tabGeneral, sendToLcd);
-
-            AddLabel(tabGeneral, "Keyboard LCD FPS");
-            lcdFps.DropDownStyle = ComboBoxStyle.DropDownList;
-            lcdFps.Items.AddRange(new object[] { "60", "30", "20", "10" });
-            lcdFps.SelectedIndex = 0;
-            lcdFps.SelectedIndexChanged += delegate { SaveSettings(); };
-            AddControl(tabGeneral, lcdFps);
-
-            AddLabel(tabGeneral, "App preview FPS");
-            previewFps.DropDownStyle = ComboBoxStyle.DropDownList;
-            previewFps.Items.AddRange(new object[] { "20", "10" });
-            previewFps.SelectedIndex = 0;
-            previewFps.SelectedIndexChanged += delegate { SaveSettings(); };
-            AddControl(tabGeneral, previewFps);
-
-            var updateLcdButton = new Button();
-            updateLcdButton.Text = "Atualizar LCD";
-            updateLcdButton.Height = 34;
-            updateLcdButton.Click += delegate { UpdateLcdNow(); };
-            AddControl(tabGeneral, updateLcdButton);
-
-            var connectButton = new Button();
-            connectButton.Text = "Connect LCD";
-            connectButton.Height = 34;
-            connectButton.Click += delegate { ConnectLcd(); };
-            AddControl(tabGeneral, connectButton);
-
-            var disconnectButton = new Button();
-            disconnectButton.Text = "Desconectar";
-            disconnectButton.Height = 34;
-            disconnectButton.Click += delegate { DisconnectLcd(); };
-            AddControl(tabGeneral, disconnectButton);
-
-            startWithWindows.Text = "Start with Windows";
-            startWithWindows.Checked = IsStartupEnabled();
-            startWithWindows.AutoSize = true;
-            startWithWindows.CheckedChanged += delegate { SetStartupEnabled(startWithWindows.Checked); };
-            AddControl(tabGeneral, startWithWindows);
-
-            AddInfo(tabGeneral, "The keyboard screen uses editable widgets. Every default item can be selected, moved or removed.");
-
-            var notifyButton = new Button();
-            notifyButton.Text = "Test notification";
-            notifyButton.Height = 34;
-            notifyButton.Click += delegate
-            {
-                ShowNotification("LCD Control Studio", "Windows notifications are active.");
-                ShowLcdNotification("Windows Test", "Notification bridge test");
-            };
-            AddControl(tabGeneral, notifyButton);
-
-            var linkNotifyButton = new Button();
-            linkNotifyButton.Text = "Link Windows notifications";
-            linkNotifyButton.Height = 34;
-            linkNotifyButton.Click += delegate
-            {
-                toastWatcher.Reset();
-                lcdStatus.Text = "Windows notification bridge linked";
-            };
-            AddControl(tabGeneral, linkNotifyButton);
-
-            AddLabel(tabLed, "Keyboard LED audio visualizer");
-            ledEnabled.Text = "Enable keyboard LEDs";
-            ledEnabled.Checked = true;
-            ledEnabled.AutoSize = true;
-            ledEnabled.CheckedChanged += delegate { SaveSettingsNow(); UpdateLedPreview(); if (!ledEnabled.Checked) keyboardLed.Off(); };
-            AddControl(tabLed, ledEnabled);
-
-            AddLabel(tabLed, "LED mode");
-            ledMode.DropDownStyle = ComboBoxStyle.DropDownList;
-            ledMode.Items.AddRange(LedEffectEngine.ModeItems);
-            ledMode.SelectedIndex = 0;
-            ledMode.SelectedIndexChanged += delegate { ledEffects.Reset(); SaveSettingsNow(); };
-            AddControl(tabLed, ledMode);
-
-            AddLabel(tabLed, "Base color");
-            ledColorPreset.DropDownStyle = ComboBoxStyle.DropDownList;
-            ledColorPreset.Items.AddRange(new object[] { "Blue", "Cyan", "Purple", "White", "Red", "Green", "Orange" });
-            ledColorPreset.SelectedIndex = 0;
-            ledColorPreset.SelectedIndexChanged += delegate { ApplyLedPresetColor(); SaveSettingsNow(); };
-            AddControl(tabLed, ledColorPreset);
-
-            ledColorButton.Text = "Choose custom LED color";
-            ledColorButton.Height = 34;
-            ledColorButton.Click += delegate { PickLedColor(); };
-            AddControl(tabLed, ledColorButton);
-
-            ledPreview.Height = 42;
-            ledPreview.BackColor = ledBaseColor;
-            AddControl(tabLed, ledPreview);
-            AddLedSlider(tabLed, "Sensibilidade", ledSensitivity, 20, 500, 150, 40);
-            AddLedSlider(tabLed, "Suavizacao", ledSmooth, 5, 95, 35, 10);
-            AddLedSlider(tabLed, "Ganho dos Graves", ledBassGain, 50, 500, 280, 50);
-            AddLedSlider(tabLed, "Ganho dos Medios", ledMidGain, 50, 500, 140, 50);
-            AddLedSlider(tabLed, "Ganho dos Agudos", ledTrebleGain, 50, 500, 170, 50);
-            AddLedSlider(tabLed, "Tempo para Idle", ledIdleTime, 0, 100, 20, 10);
-
-            ledBandsLabel.Text = "Graves 0% | Medios 0% | Agudos 0%";
-            ledBandsLabel.ForeColor = Color.FromArgb(190, 205, 205);
-            ledBandsLabel.AutoSize = false;
-            ledBandsLabel.Height = 28;
-            AddControl(tabLed, ledBandsLabel);
-
-            var connectLedButton = new Button();
-            connectLedButton.Text = "Connect LED SDK";
-            connectLedButton.Height = 34;
-            connectLedButton.Click += delegate { ConnectLed(); };
-            AddControl(tabLed, connectLedButton);
-
-            var ledOffButton = new Button();
-            ledOffButton.Text = "Turn LEDs off";
-            ledOffButton.Height = 34;
-            ledOffButton.Click += delegate { ledEnabled.Checked = false; keyboardLed.Off(); UpdateLedPreview(); };
-            AddControl(tabLed, ledOffButton);
-
-            ledStatus.Text = "LED: waiting";
-            ledStatus.ForeColor = Color.FromArgb(190, 205, 205);
-            ledStatus.AutoSize = false;
-            ledStatus.Height = 36;
-            AddControl(tabLed, ledStatus);
-
-            AddInfo(tabLed, "Use the Buttons tab to map an LCD button to LED Toggle, LED Next Mode or LED Next Color. G-keys are not exposed by the Logitech LED SDK, so the app uses the keyboard LCD buttons when available.");
-
-            AddLabel(tabButtons, "Actions for the 4 LCD buttons");
-            string[] defaults = { "Dashboard", "System", "Meters", "Custom" };
-            for (int i = 0; i < buttonActions.Length; i++)
-            {
-                AddLabel(tabButtons, "Button " + (i + 1));
-                buttonActions[i] = new ComboBox();
-                buttonActions[i].DropDownStyle = ComboBoxStyle.DropDownList;
-                buttonActions[i].Items.AddRange(new object[]
-                {
-                    "Dashboard",
-                    "System",
-                    "Meters",
-                    "Custom",
-                    "LED Toggle",
-                    "LED Next Mode",
-                    "LED Next Color"
-                });
-                buttonActions[i].SelectedItem = defaults[i];
-                buttonActions[i].SelectedIndexChanged += delegate { MarkProfileDirty(); };
-                AddControl(tabButtons, buttonActions[i]);
-            }
-
-            AddLabel(tabBars, "Bar style");
-            visualStyle.DropDownStyle = ComboBoxStyle.DropDownList;
-            visualStyle.Items.AddRange(new object[] { "LCDSirReal thin", "Solid", "Separated", "Center lines", "Dots", "XP thin", "XP peak caps", "XP wave", "Dense", "Hairline", "Twin line", "Pulse train", "Needle", "Tight blocks", "Mirror dense" });
-            visualStyle.SelectedIndex = 0;
-            visualStyle.SelectedIndexChanged += delegate { SaveSettings(); };
-            AddControl(tabBars, visualStyle);
-
-            AddLabel(tabBars, "Bar division");
-            barMode.DropDownStyle = ComboBoxStyle.DropDownList;
-            barMode.Items.AddRange(new object[] { "4 bands", "3 bands", "Ladder", "Solid" });
-            barMode.SelectedIndex = 0;
-            barMode.SelectedIndexChanged += delegate { SaveSettings(); };
-            AddControl(tabBars, barMode);
-
-            AddInfo(tabBars, "Visualizer widgets use Windows WASAPI loopback from the default playback device.");
-
-            AddInfo(tabEditor, "Choose a page, drag a tool to the preview, then move or resize it freely. Click Atualizar LCD when you want to send/save it.");
-            AddInfo(tabEditor, "FPS uses MSI Afterburner/RTSS. Temperature uses MSI sensors first, then an isolated Windows probe with timeout.");
-            AddLabel(tabEditor, "Edit page");
-            editorPageSelector.DropDownStyle = ComboBoxStyle.DropDownList;
-            editorPageSelector.Items.AddRange(PageItems);
-            editorPageSelector.SelectedIndexChanged += delegate
-            {
-                if (updatingEditorPageSelector) return;
-                if (editorPageSelector.SelectedItem != null)
-                {
-                    OpenPage(PageFromName(editorPageSelector.SelectedItem.ToString()));
-                    RefreshWidgetList();
-                    LoadSelectedWidgetIntoEditor();
-                }
-            };
-            AddControl(tabEditor, editorPageSelector);
-
-            AddLabel(tabEditor, "Toolbox - drag to LCD preview");
-            widgetPalette.Height = 130;
-            widgetPalette.Items.AddRange(WidgetItems);
-            widgetPalette.MouseDown += delegate
-            {
-                if (widgetPalette.SelectedItem != null)
-                {
-                    widgetPalette.DoDragDrop(widgetPalette.SelectedItem.ToString(), DragDropEffects.Copy);
-                }
-            };
-            widgetPalette.DoubleClick += delegate
-            {
-                if (widgetPalette.SelectedItem != null)
-                {
-                    AddWidgetAt(widgetPalette.SelectedItem.ToString(), 60, 18);
-                }
-            };
-            AddControl(tabEditor, widgetPalette);
-
-            AddLabel(tabEditor, "Current page items");
-            widgetType.DropDownStyle = ComboBoxStyle.DropDownList;
-            widgetType.Items.AddRange(WidgetItems);
-            widgetType.SelectedIndex = 0;
-            widgetType.SelectedIndexChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetType);
-
-            AddLabel(tabEditor, "Text / label");
-            widgetText.Text = "Custom text";
-            widgetText.TextChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetText);
-
-            AddLabel(tabEditor, "X / Y / Width / Height");
-            ConfigureNumber(widgetX, -160, 159, 5);
-            ConfigureNumber(widgetY, -80, 42, 14);
-            ConfigureNumber(widgetWidth, 1, 240, 80);
-            ConfigureNumber(widgetHeight, 1, 80, 7);
-            widgetX.ValueChanged += delegate { ApplyEditorToSelected(); };
-            widgetY.ValueChanged += delegate { ApplyEditorToSelected(); };
-            widgetWidth.ValueChanged += delegate { ApplyEditorToSelected(); };
-            widgetHeight.ValueChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetX);
-            AddControl(tabEditor, widgetY);
-            AddControl(tabEditor, widgetWidth);
-            AddControl(tabEditor, widgetHeight);
-
-            AddLabel(tabEditor, "LCD font scale");
-            ConfigureNumber(widgetScale, 1, 4, 1);
-            widgetScale.ValueChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetScale);
-
-            AddLabel(tabEditor, "Font size fine");
-            widgetFontSize.Minimum = 4;
-            widgetFontSize.Maximum = 32;
-            widgetFontSize.DecimalPlaces = 1;
-            widgetFontSize.Increment = 0.1M;
-            widgetFontSize.Value = 7;
-            widgetFontSize.Height = 28;
-            widgetFontSize.ValueChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetFontSize);
-
-            AddLabel(tabEditor, "Text font");
-            widgetFont.DropDownStyle = ComboBoxStyle.DropDownList;
-            widgetFont.Items.AddRange(new object[] { "Pixel default", "Tiny console", "Consolas", "LCD numeric", "Segoe UI", "Tahoma", "Arial", "Small Fonts", "Courier New", "Microsoft Sans Serif", "Verdana", "Trebuchet MS", "Calibri", "Cambria", "Georgia", "Lucida Sans Unicode", "Franklin Gothic Medium", "Bahnschrift", "Segoe UI Semibold", "Impact", "OCR A Extended", "Cascadia Mono", "Segoe UI Light" });
-            widgetFont.SelectedIndex = 0;
-            widgetFont.SelectedIndexChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetFont);
-
-            AddLabel(tabEditor, "Rotation");
-            widgetRotation.DropDownStyle = ComboBoxStyle.DropDownList;
-            widgetRotation.Items.AddRange(new object[] { "0", "90", "180", "270" });
-            widgetRotation.SelectedIndex = 0;
-            widgetRotation.SelectedIndexChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetRotation);
-
-            AddLabel(tabEditor, "Size preset");
-            widgetSize.DropDownStyle = ComboBoxStyle.DropDownList;
-            widgetSize.Items.AddRange(new object[] { "Keep", "Small", "Medium", "Large", "Wide", "Tall" });
-            widgetSize.SelectedIndex = 0;
-            widgetSize.SelectedIndexChanged += delegate { ApplySizePresetToSelected(); };
-            AddControl(tabEditor, widgetSize);
-
-            AddLabel(tabEditor, "Item style");
-            widgetStyle.DropDownStyle = ComboBoxStyle.DropDownList;
-            widgetStyle.Items.AddRange(new object[] { "Default", "LCDSirReal thin", "Solid", "Separated", "Dots", "Center", "XP thin", "XP peak caps", "XP wave", "Dense", "Hairline", "Twin line", "Pulse train", "Needle", "Tight blocks", "Mirror dense" });
-            widgetStyle.SelectedIndex = 0;
-            widgetStyle.SelectedIndexChanged += delegate { ApplyEditorToSelected(); };
-            AddControl(tabEditor, widgetStyle);
-
-            snapToGrid.Text = "Snap to 2px grid while dragging";
-            snapToGrid.Checked = true;
-            snapToGrid.AutoSize = true;
-            AddControl(tabEditor, snapToGrid);
-
-            var addWidget = new Button();
-            addWidget.Text = "Add item";
-            addWidget.Height = 34;
-            addWidget.Click += delegate { AddCustomWidget(); };
-            AddControl(tabEditor, addWidget);
-
-            var importImage = new Button();
-            importImage.Text = "Import image/GIF";
-            importImage.Height = 34;
-            importImage.Click += delegate { ImportImageWidget(); };
-            AddControl(tabEditor, importImage);
-
-            widgetList.Height = 130;
-            widgetList.SelectedIndexChanged += delegate { LoadSelectedWidgetIntoEditor(); };
-            AddControl(tabEditor, widgetList);
-
-            var removeWidget = new Button();
-            removeWidget.Text = "Remove selected";
-            removeWidget.Height = 34;
-            removeWidget.Click += delegate { RemoveSelectedWidget(); };
-            AddControl(tabEditor, removeWidget);
-
-            var layerUp = new Button();
-            layerUp.Text = "Layer up";
-            layerUp.Height = 34;
-            layerUp.Click += delegate { MoveSelectedLayer(1); };
-            AddControl(tabEditor, layerUp);
-
-            var layerDown = new Button();
-            layerDown.Text = "Layer down";
-            layerDown.Height = 34;
-            layerDown.Click += delegate { MoveSelectedLayer(-1); };
-            AddControl(tabEditor, layerDown);
-
-            var layerTop = new Button();
-            layerTop.Text = "Bring to front";
-            layerTop.Height = 34;
-            layerTop.Click += delegate { MoveSelectedLayer(999); };
-            AddControl(tabEditor, layerTop);
-
-            var layerBottom = new Button();
-            layerBottom.Text = "Send to back";
-            layerBottom.Height = 34;
-            layerBottom.Click += delegate { MoveSelectedLayer(-999); };
-            AddControl(tabEditor, layerBottom);
-
-            var clearPage = new Button();
-            clearPage.Text = "Clear current page";
-            clearPage.Height = 34;
-            clearPage.Click += delegate { ClearCurrentPage(); };
-            AddControl(tabEditor, clearPage);
-
-            var saveWidget = new Button();
-            saveWidget.Text = "Save layout";
-            saveWidget.Height = 34;
-            saveWidget.Click += delegate { SaveSettingsNow(); lcdStatus.Text = "Layout saved"; };
-            AddControl(tabEditor, saveWidget);
-
-            var resetWidget = new Button();
-            resetWidget.Text = "Restore defaults";
-            resetWidget.Height = 34;
-            resetWidget.Click += delegate { LoadDefaultDashboardLayout(); MarkProfileDirty(); };
-            AddControl(tabEditor, resetWidget);
-            var right = new TableLayoutPanel();
-            right.Dock = DockStyle.Fill;
-            right.Padding = new Padding(18);
-            right.RowCount = 3;
-            right.ColumnCount = 1;
-            right.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            right.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
-            root.Controls.Add(right, 1, 0);
-
-            var header = new Label();
-            header.Text = "Preview and output";
-            header.Font = new Font(Font.FontFamily, 15F, FontStyle.Bold);
-            header.Dock = DockStyle.Fill;
-            header.TextAlign = ContentAlignment.MiddleLeft;
-            right.Controls.Add(header, 0, 0);
-
-            var previewPanel = new Panel();
-            previewPanel.Dock = DockStyle.Fill;
-            previewPanel.BackColor = Color.FromArgb(10, 12, 14);
-            previewPanel.Padding = new Padding(24);
-            right.Controls.Add(previewPanel, 0, 1);
-
-            preview.Dock = DockStyle.Fill;
-            preview.SizeMode = PictureBoxSizeMode.Zoom;
-            preview.BackColor = Color.Black;
-            preview.AllowDrop = true;
-            preview.MouseDown += PreviewMouseDown;
-            preview.MouseMove += PreviewMouseMove;
-            preview.MouseUp += delegate { draggingWidget = false; };
-            preview.DragEnter += delegate(object sender, DragEventArgs e)
-            {
-                e.Effect = e.Data.GetDataPresent(DataFormats.Text) ? DragDropEffects.Copy : DragDropEffects.None;
-            };
-            preview.DragDrop += PreviewDragDrop;
-            previewPanel.Controls.Add(preview);
-
-            var footer = new TableLayoutPanel();
-            footer.Dock = DockStyle.Fill;
-            footer.ColumnCount = 2;
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-            right.Controls.Add(footer, 0, 2);
-
-            statusLabel.Dock = DockStyle.Fill;
-            statusLabel.ForeColor = Color.FromArgb(190, 205, 205);
-            statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-            footer.Controls.Add(statusLabel, 0, 0);
-
-            lcdStatus.Dock = DockStyle.Fill;
-            lcdStatus.TextAlign = ContentAlignment.MiddleRight;
-            lcdStatus.ForeColor = Color.FromArgb(105, 211, 136);
-            footer.Controls.Add(lcdStatus, 1, 0);
-        }
-
-        private TabPage CreateTab(string text)
-        {
-            var tab = new TabPage(text);
-            tab.BackColor = Color.FromArgb(24, 29, 34);
-            tab.ForeColor = Color.WhiteSmoke;
-            tab.Padding = new Padding(8);
-            tab.AutoScroll = true;
-            return tab;
-        }
-
-        private void AddLedSlider(Control parent, string text, TrackBar slider, int minimum, int maximum, int value, int tickFrequency)
-        {
-            AddLabel(parent, text);
-            slider.Minimum = minimum;
-            slider.Maximum = maximum;
-            slider.Value = Math.Max(minimum, Math.Min(maximum, value));
-            slider.TickFrequency = Math.Max(1, tickFrequency);
-            slider.SmallChange = Math.Max(1, tickFrequency / 4);
-            slider.LargeChange = Math.Max(1, tickFrequency);
-            slider.Height = 42;
-            slider.Scroll += delegate { SaveSettingsNow(); ledEffects.Reset(); };
-            AddControl(parent, slider);
-        }
-        private void AddLabel(Control parent, string text)
-        {
-            var label = new Label();
-            label.Text = text;
-            label.Dock = DockStyle.Top;
-            label.Height = 24;
-            label.ForeColor = Color.FromArgb(190, 205, 205);
-            parent.Controls.Add(label);
-            label.BringToFront();
-        }
-
-        private void AddInfo(Control parent, string text)
-        {
-            var label = new Label();
-            label.Text = text;
-            label.Dock = DockStyle.Top;
-            label.Height = 70;
-            label.ForeColor = Color.FromArgb(160, 174, 174);
-            parent.Controls.Add(label);
-            label.BringToFront();
-        }
-
-        private void AddControl(Control parent, Control control)
-        {
-            control.Dock = DockStyle.Top;
-            control.Margin = new Padding(0, 0, 0, 8);
-            control.Height = Math.Max(control.Height, 30);
-            parent.Controls.Add(control);
-            control.BringToFront();
         }
 
         private void InitializeServices()
@@ -770,15 +288,15 @@ namespace LCDControlStudio
                 Activate();
             };
             ContextMenuStrip trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("Abrir", null, delegate
+            trayMenu.Items.Add(Lang.T("Abrir"), null, delegate
             {
                 Show();
                 WindowState = FormWindowState.Normal;
                 ShowInTaskbar = true;
                 Activate();
             });
-            trayMenu.Items.Add("Atualizar LCD", null, delegate { UpdateLcdNow(); });
-            trayMenu.Items.Add("Sair", null, delegate
+            trayMenu.Items.Add(Lang.T("Atualizar LCD"), null, delegate { UpdateLcdNow(); });
+            trayMenu.Items.Add(Lang.T("Sair"), null, delegate
             {
                 reallyExit = true;
                 Close();
@@ -787,13 +305,12 @@ namespace LCDControlStudio
 
             connectedMono = false;
             connectedColor = false;
-            lcdStatus.Text = "Connecting LCD...";
+            lcdStatus.Text = "Conectando LCD...";
             ConnectLcd();
             if (Environment.GetEnvironmentVariable("LCDCS_DISABLE_AUDIO") != "1")
             {
                 audio.Initialize();
             }
-            lcdStatus.Text = "LCD ready - WASAPI loopback running";
         }
 
         private void ApplyApplicationIcon()
@@ -831,43 +348,58 @@ namespace LCDControlStudio
 
         private void ConnectLcd()
         {
+            if (Program.PreviewOnly)
+            {
+                lcdStatus.Text = Lang.T("Modo so previa (teste): LCD nao e usado");
+                return;
+            }
             string status;
-            bool initialized = lcd.Initialize("LCD Control Studio", out status);
-            connectedMono = initialized || lcd.MonoConnected;
-            connectedColor = lcd.ColorConnected;
-            lcdStatus.Text = initialized ? status + " - auto update enabled" : "Preview: " + status;
+            lcd.Initialize("LCD Control Studio", out status);
             lastLcdSend = DateTime.MinValue;
+            RefreshLcdStatus(true);
+        }
+
+        private void RefreshLcdStatus(bool force)
+        {
+            bool mono = lcd.IsInitialized && lcd.MonoConnected;
+            bool color = lcd.IsInitialized && lcd.ColorConnected;
+            if (!force && mono == connectedMono && color == connectedColor)
+            {
+                return;
+            }
+
+            bool wasNone = !connectedMono && !connectedColor;
+            connectedMono = mono;
+            connectedColor = color;
+            if (!lcd.IsInitialized) lcdStatus.Text = Lang.T("LCD desconectado");
+            else if (mono && color) lcdStatus.Text = Lang.T("G510/G15 + G19 conectados");
+            else if (mono) lcdStatus.Text = Lang.T("G510 / G510s / G15 conectado");
+            else if (color) lcdStatus.Text = Lang.T("G19 conectado (tela colorida)");
+            else lcdStatus.Text = Lang.T("Procurando teclado... abra o Logitech Gaming Software");
+            if (wasNone && (mono || color)) lastLcdSend = DateTime.MinValue;
+            UpdateDeviceBadge();
         }
 
         private void DisconnectLcd()
         {
             lcd.Disconnect();
-            connectedMono = false;
-            connectedColor = false;
-            lcdStatus.Text = "LCD disconnected - editor still running";
+            sendToLcd.Checked = false;
+            RefreshLcdStatus(true);
         }
 
         private void UpdateLcdNow()
         {
             SaveSettingsNow();
+            if (!sendToLcd.Checked)
+            {
+                sendToLcd.Checked = true;
+            }
             if (!lcd.IsInitialized)
             {
                 ConnectLcd();
             }
-
-            using (Bitmap frame = RenderMonoFrame())
-            {
-                if (connectedMono)
-                {
-                    lcd.SendMonoFrame(frame);
-                    lastLcdSend = DateTime.UtcNow;
-                    lcdStatus.Text = "LCD updated";
-                }
-                else
-                {
-                    lcdStatus.Text = "Preview saved - LCD not connected";
-                }
-            }
+            lastLcdSend = DateTime.MinValue;
+            Flash(connectedMono || connectedColor ? "Layout salvo e enviado para o teclado" : "Layout salvo (nenhum LCD conectado agora)");
         }
 
         private static string SettingsPath()
@@ -910,9 +442,11 @@ namespace LCDControlStudio
             if ((now - lastSystemUpdate).TotalMilliseconds >= 500)
             {
                 lastSystemUpdate = now;
-                QueueSystemUpdate(ComboInt(lcdFps, 60));
+                QueueSystemUpdate(60);
+                SampleHistories();
+                PcInfo.Poll();
             }
-            if ((now - lastButtonPoll).TotalMilliseconds >= 100)
+            if ((now - lastButtonPoll).TotalMilliseconds >= 50)
             {
                 lastButtonPoll = now;
                 HandleButtons();
@@ -922,14 +456,9 @@ namespace LCDControlStudio
                 lastLcdForegroundClaim = now;
                 ConnectLcd();
             }
-            if (Interlocked.CompareExchange(ref lcdSendPending, 0, 0) != 0 && (now - lcdSendStarted).TotalMilliseconds >= 1200)
+            if ((now - lastStatusUpdate).TotalMilliseconds >= 250)
             {
-                lcdSendStuckCount++;
-                if (lcdSendStuckCount >= 3)
-                {
-                    lcdStatus.Text = "LCD driver busy - waiting for Logitech SDK";
-                    lcdSendStuckCount = 0;
-                }
+                RefreshLcdStatus(false);
             }
             if (page == LcdPage.Notification && now > lcdNotificationUntil)
             {
@@ -937,30 +466,54 @@ namespace LCDControlStudio
                 lcdNotificationBody = "";
                 GoBackOrSettings();
             }
+            if (profileDirtyAt != DateTime.MinValue && (now - profileDirtyAt).TotalMilliseconds >= 1500)
+            {
+                profileDirtyAt = DateTime.MinValue;
+                SaveSettingsNow();
+            }
+            // Alternar páginas: passa pelas páginas do botão atual. Pausa só enquanto um item está sendo editado.
+            bool editing = (ContainsFocus && SelectedWidget() != null) || canvasDragging || canvasResizing;
+            if (autoRotateSeconds > 0 && page != LcdPage.Notification && !editing && (now - lastAutoRotate).TotalSeconds >= autoRotateSeconds)
+            {
+                lastAutoRotate = now;
+                CycleGroup(GroupOf(page));
+            }
+            else if (editing)
+            {
+                lastAutoRotate = now;
+            }
 
-            bool lcdDue = sendToLcd.Checked && connectedMono && Interlocked.CompareExchange(ref lcdSendPending, 0, 0) == 0 && (now - lastLcdSend).TotalMilliseconds >= LcdFrameIntervalMs();
-            int previewInterval = ContainsFocus ? PreviewFrameIntervalMs() : 1000;
-            bool previewDue = Visible && (preview.Image == null || (now - lastPreviewUpdate).TotalMilliseconds >= previewInterval);
+            bool lcdActive = sendToLcd.Checked && lcd.IsInitialized && (connectedMono || connectedColor);
+            bool lcdDue = lcdActive && Interlocked.CompareExchange(ref lcdSendPending, 0, 0) == 0 && (now - lastLcdSend).TotalMilliseconds >= LcdFrameIntervalMs();
+            bool windowVisible = Visible && WindowState != FormWindowState.Minimized;
+            int previewInterval = ContainsFocus ? PreviewFrameIntervalMs() : 250;
+            bool previewDue = windowVisible && (previewFrame == null || (now - lastPreviewUpdate).TotalMilliseconds >= previewInterval);
             if (lcdDue || previewDue)
             {
                 UpdateAudioSpectrum(now);
-                using (Bitmap frame = RenderMonoFrame())
-                {
-                    if (previewDue)
-                    {
-                        Image oldPreview = preview.Image;
-                        preview.Image = (Bitmap)frame.Clone();
-                        lastPreviewUpdate = now;
-                        if (oldPreview != null)
-                        {
-                            oldPreview.Dispose();
-                        }
-                    }
+                bool needMono = (lcdDue && connectedMono) || (previewDue && !previewG19);
+                bool needColor = (lcdDue && connectedColor) || (previewDue && previewG19);
+                Bitmap mono = needMono ? RenderMonoFrame() : null;
+                Bitmap color = needColor ? RenderColorFrame() : null;
 
-                    if (lcdDue)
-                    {
-                        QueueLcdSend(frame, now);
-                    }
+                if (lcdDue)
+                {
+                    byte[] monoBytes = connectedMono && mono != null ? LogitechLcdDriver.BitmapToMonoBytes(mono, invertMono) : null;
+                    byte[] colorBytes = connectedColor && color != null ? LogitechLcdDriver.BitmapToColorBytes(color) : null;
+                    QueueLcdSend(monoBytes, colorBytes, now);
+                }
+
+                if (previewDue)
+                {
+                    lastPreviewUpdate = now;
+                    SetPreviewFrame(previewG19 ? color : mono);
+                    if (previewG19) { if (mono != null) mono.Dispose(); }
+                    else if (color != null) color.Dispose();
+                }
+                else
+                {
+                    if (mono != null) mono.Dispose();
+                    if (color != null) color.Dispose();
                 }
             }
 
@@ -969,18 +522,20 @@ namespace LCDControlStudio
             if ((now - lastStatusUpdate).TotalMilliseconds >= 250)
             {
                 statusLabel.Text = string.Format(
-                    "{0} | CPU {1:0}% | RAM {2:0}% | Audio {3:0}% | LED {4}",
+                    "{0}   CPU {1:0}%   RAM {2:0}%   GPU {3:0}%   Audio {4:0}%   LED {5}",
                     PageName(page),
                     system.Cpu,
                     system.Memory,
+                    system.Gpu,
                     audio.Peak * 100,
-                    ledEnabled.Checked ? (keyboardLed.IsConnected ? "on" : "off") : "disabled");
+                    Lang.T(ledEnabled.Checked ? (keyboardLed.IsConnected ? "ligado" : "sem SDK") : "desligado"));
                 lastStatusUpdate = now;
             }
         }
 
         private void ConnectLed()
         {
+            if (Program.PreviewOnly) return;
             string status;
             bool ok = keyboardLed.Initialize(out status);
             ledStatus.Text = ok ? "LED: " + status : "LED: " + status;
@@ -1017,6 +572,7 @@ namespace LCDControlStudio
             }
 
             bool idle = (now - lastLedSound).TotalMilliseconds >= ledIdleTime.Value * 100.0;
+            ledEffects.IdleBrightness = ledIdleBrightness.Value / 100f;
             float smooth = ledSmooth.Value / 100f;
             Color color = ledEffects.GetColor(
                 ledMode.SelectedItem == null ? "Visualizer" : ledMode.SelectedItem.ToString(),
@@ -1130,24 +686,26 @@ namespace LCDControlStudio
             });
         }
 
-        private void QueueLcdSend(Bitmap frame, DateTime queuedAt)
+        private void QueueLcdSend(byte[] monoFrame, byte[] colorFrame, DateTime queuedAt)
         {
+            if (monoFrame == null && colorFrame == null)
+            {
+                return;
+            }
             if (Interlocked.CompareExchange(ref lcdSendPending, 1, 0) != 0)
             {
                 return;
             }
 
-            byte[] lcdFrame = LogitechLcdDriver.BitmapToMonoBytes(frame);
             lastLcdSend = queuedAt;
             lcdSendStarted = queuedAt;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    if (lcd.SendMonoBytes(lcdFrame))
-                    {
-                        lcdSendStuckCount = 0;
-                    }
+                    if (monoFrame != null) lcd.SendMonoBytes(monoFrame);
+                    if (colorFrame != null) lcd.SendColorBytes(colorFrame);
+                    lcdSendStuckCount = 0;
                 }
                 catch
                 {
@@ -1162,30 +720,13 @@ namespace LCDControlStudio
         private int LcdFrameIntervalMs()
         {
             int fps = ComboInt(lcdFps, 60);
-            int requestedInterval = 1000 / Math.Max(1, fps);
-            int interval = Math.Max(66, requestedInterval);
-            if (page == LcdPage.Notification)
-            {
-                return Math.Max(interval, 100);
-            }
-
-            if (PageHasAnimatedImage(page))
-            {
-                return Math.Max(33, requestedInterval);
-            }
-
-            if (PageHasAudioVisuals(page))
-            {
-                return audio.Peak > 0.015f ? interval : Math.Max(interval, 100);
-            }
-
-            return Math.Max(interval, 500);
+            return 1000 / Math.Max(1, Math.Min(60, fps));
         }
 
         private int PreviewFrameIntervalMs()
         {
-            int fps = ComboInt(previewFps, 20);
-            return Math.Max(100, 1000 / Math.Max(1, fps));
+            int fps = ComboInt(previewFps, 30);
+            return Math.Max(16, 1000 / Math.Max(1, fps));
         }
 
         private int ComboInt(ComboBox combo, int fallback)
@@ -1197,61 +738,45 @@ namespace LCDControlStudio
 
         private void UpdateAudioSpectrum(DateTime now)
         {
-            if ((now - lastAudioSpectrumUpdate).TotalMilliseconds < 66)
+            double elapsed = (now - lastAudioSpectrumUpdate).TotalSeconds;
+            if (elapsed < 0.010)
             {
                 return;
             }
 
+            float dt = (float)Math.Min(0.1, elapsed);
             lastAudioSpectrumUpdate = now;
-            float peak = audio.Peak;
+            audio.CopySpectrum(spectrumRaw);
+            audio.CopyWaveform(waveSamples);
+            float gain = visualizerGain;
+            float attack = 1f - (float)Math.Exp(-dt * 38.0);
+            float fall = visualizerFall * dt;
             for (int i = 0; i < spectrum.Length; i++)
             {
-                double wave = Math.Sin((animationTick * 0.12) + (i * 0.55));
-                double pulse = 0.25 + (wave + 1.0) * 0.25;
-                double randomLift = peak > 0.015f ? random.NextDouble() * 0.06 : 0;
-                float target = (float)Math.Min(1.0, (Math.Pow(peak, 0.55) * (0.72 + pulse)) + randomLift);
-                spectrum[i] = target > spectrum[i]
-                    ? (spectrum[i] * 0.20f) + (target * 0.80f)
-                    : spectrum[i] * 0.90f;
-            }
-        }
-
-        private bool PageHasAudioVisuals(LcdPage lcdPage)
-        {
-            foreach (LayoutWidget widget in customWidgets)
-            {
-                if (widget.Page == lcdPage && WidgetIsAudioVisual(widget.Type))
+                float target = Math.Min(1f, spectrumRaw[i] * gain);
+                if (target > spectrum[i])
                 {
-                    return true;
+                    spectrum[i] += (target - spectrum[i]) * attack;
+                }
+                else
+                {
+                    spectrum[i] = Math.Max(target, spectrum[i] - fall);
+                }
+
+                if (spectrum[i] >= spectrumPeaks[i])
+                {
+                    spectrumPeaks[i] = spectrum[i];
+                    peakHoldUntil[i] = now.AddMilliseconds(350);
+                }
+                else if (now > peakHoldUntil[i])
+                {
+                    spectrumPeaks[i] = Math.Max(spectrum[i], spectrumPeaks[i] - dt * 0.9f);
                 }
             }
-            return false;
         }
 
-        private bool PageHasAnimatedImage(LcdPage lcdPage)
-        {
-            foreach (LayoutWidget widget in customWidgets)
-            {
-                if (widget.Page == lcdPage && widget.Type == "Imagem/GIF")
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
 
-        private static bool WidgetIsAudioVisual(string type)
-        {
-            return type == "Volume barra"
-                || type == "Audio barras"
-                || type == "Speaker visualizer"
-                || type == "XP visualizer"
-                || type == "XP stereo bars"
-                || type == "XP oscilloscope"
-                || type == "VU digital"
-                || type == "VU duplo"
-                || type == "VU analogico duplo";
-        }
+
 
         private void HandleButtons()
         {
@@ -1260,43 +785,71 @@ namespace LCDControlStudio
                 return;
             }
 
-            bool[] pressed =
-            {
-                lcd.IsPressed(LogitechButton.MonoButton0),
-                lcd.IsPressed(LogitechButton.MonoButton1),
-                lcd.IsPressed(LogitechButton.MonoButton2),
-                lcd.IsPressed(LogitechButton.MonoButton3)
-            };
-
-            string state = string.Join("", pressed.Select(p => p ? "1" : "0").ToArray());
-            if (state == lastButtonState)
+            int mask = lcd.ButtonMask();
+            int pressed = mask & ~lastButtonMask;
+            lastButtonMask = mask;
+            if (pressed == 0)
             {
                 return;
             }
 
-            for (int i = 0; i < pressed.Length; i++)
+            LogitechButton[] mono = { LogitechButton.MonoButton0, LogitechButton.MonoButton1, LogitechButton.MonoButton2, LogitechButton.MonoButton3 };
+            for (int i = 0; i < mono.Length; i++)
             {
-                bool wasPressed = i < lastButtonState.Length && lastButtonState[i] == '1';
-                if (pressed[i] && !wasPressed)
-                {
-                    RunAction(buttonActions[i].SelectedItem == null ? "" : buttonActions[i].SelectedItem.ToString());
-                }
+                if ((pressed & (int)mono[i]) != 0) RunAction(ButtonActionName(i));
             }
 
-            lastButtonState = state;
+            // G19: setas trocam de pagina, cima/baixo/OK/cancelar usam as acoes dos botoes 1-4.
+            if ((pressed & (int)LogitechButton.ColorLeft) != 0) RunAction("Pagina anterior");
+            if ((pressed & (int)LogitechButton.ColorRight) != 0) RunAction("Proxima pagina");
+            if ((pressed & (int)LogitechButton.ColorUp) != 0) RunAction(ButtonActionName(0));
+            if ((pressed & (int)LogitechButton.ColorDown) != 0) RunAction(ButtonActionName(1));
+            if ((pressed & (int)LogitechButton.ColorOk) != 0) RunAction(ButtonActionName(2));
+            if ((pressed & (int)LogitechButton.ColorCancel) != 0) RunAction(ButtonActionName(3));
+            if ((pressed & (int)LogitechButton.ColorMenu) != 0) RunAction("Dashboard");
+        }
+
+        private string ButtonActionName(int index)
+        {
+            if (index < 0 || index >= buttonActions.Length || buttonActions[index].SelectedItem == null) return "";
+            return buttonActions[index].SelectedItem.ToString();
         }
 
         private void RunAction(string action)
         {
-            if (action == "Dashboard") OpenOrCycleGroup(DashboardPages);
-            else if (action == "Meters") OpenOrCycleGroup(MeterPages);
-            else if (action == "System") OpenOrCycleGroup(SystemPages);
-            else if (action == "Custom") OpenOrCycleGroup(CustomPages);
-            else if (action == "Player/Volume") OpenOrCycle(LcdPage.Player);
-            else if (action == "Custom 1") OpenOrCycle(LcdPage.Custom1);
-            else if (action == "Custom 2") OpenOrCycle(LcdPage.Custom2);
-            else if (action == "Custom 3") OpenOrCycle(LcdPage.Custom3);
+            lastAutoRotate = DateTime.UtcNow;
+            if (action == "Dashboard") CycleGroup(0);
+            else if (action == "System") CycleGroup(1);
+            else if (action == "Meters") CycleGroup(2);
+            else if (action == "Custom") CycleGroup(3);
+            else if (action == "Player" || action == "Player/Volume") OpenOrCycleGroup(PlayerPages);
+            else if (action == "Visual") OpenOrCycleGroup(VisualPages);
+            else if (action == "Rede") OpenOrCycleGroup(NetPages);
+            else if (action == "Info") OpenOrCycleGroup(InfoPages);
+            else if (action.StartsWith("Custom ")) OpenPage(PageFromName(action));
+            else if (action == "Proxima pagina") StepPage(1);
+            else if (action == "Pagina anterior") StepPage(-1);
+            else if (action == "Play/Pause") SystemExtras.SendMediaKey(SystemExtras.VK_MEDIA_PLAY_PAUSE);
+            else if (action == "Proxima musica") SystemExtras.SendMediaKey(SystemExtras.VK_MEDIA_NEXT_TRACK);
+            else if (action == "Musica anterior") SystemExtras.SendMediaKey(SystemExtras.VK_MEDIA_PREV_TRACK);
+            else if (action == "Volume +") SystemExtras.ChangeVolume(0.05f);
+            else if (action == "Volume -") SystemExtras.ChangeVolume(-0.05f);
+            else if (action == "Mudo") SystemExtras.ToggleMute();
+            else if (action == "LED Toggle") ToggleLed();
+            else if (action == "LED Next Mode") NextLedMode();
+            else if (action == "LED Next Color") NextLedColor();
+            else if (action == "Inverter LCD") { invertMono = !invertMono; SyncOptionControls(); MarkProfileDirty(); }
+            else if (action == "Nenhuma" || action == "") { }
             else OpenOrCycle(LcdPage.Dashboard);
+        }
+
+        private void StepPage(int direction)
+        {
+            List<LcdPage> pages = PageItems.Select(item => PageFromName(item.ToString())).Where(HasPageWidgets).ToList();
+            if (pages.Count == 0) return;
+            int index = pages.IndexOf(page);
+            int next = index < 0 ? 0 : (index + direction + pages.Count) % pages.Count;
+            OpenPage(pages[next]);
         }
 
         private void OpenOrCycleGroup(LcdPage[] pages)
@@ -1323,24 +876,25 @@ namespace LCDControlStudio
 
         private void CyclePage(LcdPage current)
         {
-            if (Array.IndexOf(MeterPages, current) >= 0) OpenOrCycleGroup(MeterPages);
-            else if (Array.IndexOf(SystemPages, current) >= 0) OpenOrCycleGroup(SystemPages);
-            else if (Array.IndexOf(DashboardPages, current) >= 0) OpenOrCycleGroup(DashboardPages);
-            else if (Array.IndexOf(CustomPages, current) >= 0) OpenOrCycleGroup(CustomPages);
-            else if (current == LcdPage.Player) playerPage = (playerPage + 1) % 2;
+            CycleGroup(GroupOf(current));
         }
 
         private void OpenPage(LcdPage next)
         {
             if (page != next)
             {
-                pageStack.Add(page);
+                if (page != LcdPage.Notification) pageStack.Add(page);
                 if (pageStack.Count > 8) pageStack.RemoveAt(0);
+                pageChangedAt = DateTime.UtcNow;
             }
             page = next;
             SyncPageSelector();
-            SaveSettings();
-            RefreshWidgetList();
+            if (next != LcdPage.Notification)
+            {
+                MarkProfileDirty();
+                RefreshWidgetList();
+            }
+            lastLcdSend = DateTime.MinValue;
         }
 
         private void GoBackOrSettings()
@@ -1378,6 +932,8 @@ namespace LCDControlStudio
 
         private LcdPage PageFromName(string name)
         {
+            PageInfo registered = FindPageByName(name);
+            if (registered != null) return registered.Id;
             if (name == "Dashboard 2") return LcdPage.DashboardAlt;
             if (name == "Dashboard 3") return LcdPage.DashboardCompact;
             if (name == "System" || name == "Sistema") return LcdPage.SystemDetail;
@@ -1387,6 +943,17 @@ namespace LCDControlStudio
             if (name == "Meters 2") return LcdPage.AudioAlt;
             if (name == "Meters XP") return LcdPage.AudioXp;
             if (name == "Player") return LcdPage.Player;
+            if (name == "Player 2") return LcdPage.Player2;
+            if (name == "Player 3") return LcdPage.Player3;
+            if (name == "Visual") return LcdPage.Visual1;
+            if (name == "Visual 2") return LcdPage.Visual2;
+            if (name == "Visual 3") return LcdPage.Visual3;
+            if (name == "Rede") return LcdPage.Net1;
+            if (name == "Rede 2") return LcdPage.Net2;
+            if (name == "Rede 3") return LcdPage.Net3;
+            if (name == "Info") return LcdPage.Info1;
+            if (name == "Info 2") return LcdPage.Info2;
+            if (name == "Info 3") return LcdPage.Info3;
             if (name == "Custom 1") return LcdPage.Custom1;
             if (name == "Custom 2") return LcdPage.Custom2;
             if (name == "Custom 3") return LcdPage.Custom3;
@@ -1409,42 +976,15 @@ namespace LCDControlStudio
             Bitmap bitmap = new Bitmap(160, 43, PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(bitmap))
             {
-                g.SmoothingMode = SmoothingMode.None;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
-                Palette palette = Palette.For(theme);
-                g.Clear(palette.Background);
-
-                using (Pen dimPen = new Pen(palette.Dim))
-                using (Pen brightPen = new Pen(palette.Foreground))
-                using (Brush fg = new SolidBrush(palette.Foreground))
-                using (Brush dim = new SolidBrush(palette.Dim))
-                using (Font tiny = new Font("Lucida Console", 6.0f, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (Font small = new Font("Lucida Console", 7.0f, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (Font medium = new Font("Microsoft Sans Serif", 8.0f, FontStyle.Bold, GraphicsUnit.Pixel))
-                {
-                    if (page != LcdPage.Notification)
-                    {
-                        DrawCustomLayout(g, fg, dim, brightPen, dimPen, tiny);
-                    }
-                    else
-                    {
-                        DrawHeader(g, fg, dim, tiny, small);
-                        DrawLcdNotification(g, fg, dim, tiny, small);
-                    }
-                }
+                RenderLayout(g);
             }
             return bitmap;
         }
 
-        private void DrawHeader(Graphics g, Brush fg, Brush dim, Font tiny, Font small)
+        // Desenha a pagina atual em coordenadas logicas 160x43 (o G19 usa a mesma rotina com escala).
+        private void RenderLayout(Graphics g)
         {
-            LcdText(g, DateTime.Now.ToString("dd-MM-yyyy"), tiny, fg, 3, 1);
-            LcdText(g, DateTime.Now.ToString("HH:mm:ss"), tiny, fg, 111, 1);
-            using (Pen headerPen = new Pen(Color.FromArgb(90, 170, 92)))
-            {
-                g.DrawLine(headerPen, 2, 9, 157, 9);
-            }
+            RenderLayoutInto(g, Palette.For(theme), true);
         }
 
         private void LcdText(Graphics g, string text, Font font, Brush brush, int x, int y)
@@ -1457,102 +997,9 @@ namespace LCDControlStudio
             }
         }
 
-        private void DrawBitmapText(Graphics g, string text, Brush brush, int x, int y)
-        {
-            DrawBitmapText(g, text, brush, x, y, 1, 160 - x);
-        }
 
-        private void DrawBitmapText(Graphics g, string text, Brush brush, int x, int y, int scale, int maxWidth)
-        {
-            int cursor = x;
-            string value = text ?? "";
-            int pixelScale = Math.Max(1, Math.Min(4, scale));
-            int right = Math.Min(160, x + Math.Max(0, maxWidth));
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = NormalizeGlyphChar(value[i]);
-                string[] glyph = Glyph(c);
-                if (cursor + (5 * pixelScale) > right)
-                {
-                    break;
-                }
 
-                for (int row = 0; row < 7; row++)
-                {
-                    string line = glyph[row];
-                    for (int col = 0; col < 5; col++)
-                    {
-                        if (line[col] == '1')
-                        {
-                            int px = cursor + (col * pixelScale);
-                            int py = y + (row * pixelScale);
-                            if (px >= 0 && px < 160 && py >= 0 && py < 43)
-                            {
-                                g.FillRectangle(brush, px, py, pixelScale, pixelScale);
-                            }
-                        }
-                    }
-                }
-                cursor += 6 * pixelScale;
-                if (cursor > 158)
-                {
-                    break;
-                }
-            }
-        }
 
-        private void DrawWidgetText(Graphics g, string text, Brush brush, LayoutWidget widget)
-        {
-            int fontFace = Math.Max(0, widget.FontFace);
-            if (fontFace == 0 && widget.FontSize <= 0)
-            {
-                DrawBitmapText(g, text, brush, widget.X, widget.Y, widget.Scale, widget.Width);
-                return;
-            }
-
-            if (fontFace == 3)
-            {
-                DrawSevenSegmentText(g, text, brush, widget.X, widget.Y, Math.Max(1, widget.Scale), widget.Width);
-                return;
-            }
-
-            SolidBrush solid = brush as SolidBrush;
-            Color color = solid == null ? Color.White : solid.Color;
-            float size = widget.FontSize > 0 ? widget.FontSize : (fontFace == 2 ? 7.0f * widget.Scale : 6.0f * widget.Scale);
-            using (Brush textBrush = new SolidBrush(color))
-            using (Font font = new Font(FontName(fontFace), size, FontStyle.Regular, GraphicsUnit.Pixel))
-            {
-                RectangleF rect = new RectangleF(widget.X, widget.Y - 1, Math.Max(1, widget.Width), Math.Max(1, widget.Height + 4));
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
-                g.DrawString(text ?? "", font, textBrush, rect, StringFormat.GenericTypographic);
-            }
-        }
-
-        private string FontName(int fontFace)
-        {
-            if (fontFace == 1) return "Lucida Console";
-            if (fontFace == 2) return "Consolas";
-            if (fontFace == 4) return "Segoe UI";
-            if (fontFace == 5) return "Tahoma";
-            if (fontFace == 6) return "Arial";
-            if (fontFace == 7) return "Small Fonts";
-            if (fontFace == 8) return "Courier New";
-            if (fontFace == 9) return "Microsoft Sans Serif";
-            if (fontFace == 10) return "Verdana";
-            if (fontFace == 11) return "Trebuchet MS";
-            if (fontFace == 12) return "Calibri";
-            if (fontFace == 13) return "Cambria";
-            if (fontFace == 14) return "Georgia";
-            if (fontFace == 15) return "Lucida Sans Unicode";
-            if (fontFace == 16) return "Franklin Gothic Medium";
-            if (fontFace == 17) return "Bahnschrift";
-            if (fontFace == 18) return "Segoe UI Semibold";
-            if (fontFace == 19) return "Impact";
-            if (fontFace == 20) return "OCR A Extended";
-            if (fontFace == 21) return "Cascadia Mono";
-            if (fontFace == 22) return "Segoe UI Light";
-            return "Small Fonts";
-        }
 
         private void DrawSevenSegmentText(Graphics g, string text, Brush brush, int x, int y, int scale, int maxWidth)
         {
@@ -1966,11 +1413,46 @@ namespace LCDControlStudio
             DrawStereoVu(g, pen, 5, 36, 150, 5);
         }
 
-        private void DrawLcdNotification(Graphics g, Brush fg, Brush dim, Font tiny, Font small)
+        private void DrawLcdNotification(Graphics g, Brush fg, Brush dim, Pen pen, Pen dimPen)
         {
-            LcdText(g, "NOTIFICATION", small, fg, 5, 13);
-            LcdText(g, Short(lcdNotificationTitle, 24), tiny, fg, 5, 24);
-            LcdText(g, Short(lcdNotificationBody, 24), tiny, dim, 5, 34);
+            // cabecalho invertido com sino
+            g.FillRectangle(fg, 0, 0, 160, 10);
+            Palette palette = Palette.For(theme);
+            using (Brush bg = new SolidBrush(palette.Background))
+            {
+                DrawPixelIcon(g, bg, 2, 1, 6, 1); // sino
+                DrawBitmapText(g, Short(lcdNotificationTitle, 22).ToUpperInvariant(), bg, 12, 1, 1, 116);
+                DrawBitmapText(g, DateTime.Now.ToString("HH:mm"), bg, 129, 1, 1, 31);
+            }
+
+            string body = lcdNotificationBody ?? "";
+            int textWidth = MeasureBitmapText(body, 1);
+            int areaWidth = 156;
+            if (textWidth <= areaWidth)
+            {
+                DrawBitmapText(g, body, fg, 2, 15, 1, areaWidth);
+            }
+            else
+            {
+                // rolagem suave do texto longo
+                double seconds = (DateTime.UtcNow - notificationShownAt).TotalSeconds;
+                int travel = textWidth + 30;
+                double cycle = 3.0 + travel / Math.Max(1f, scrollSpeed);
+                double t = seconds % cycle;
+                int offset = t < 3.0 ? 0 : (int)Math.Floor((t - 3.0) * scrollSpeed);
+                Region old = g.Clip;
+                g.SetClip(new Rectangle(2, 14, areaWidth, 10));
+                DrawBitmapText(g, body, fg, 2 - offset, 15, 1, textWidth + 4, true);
+                DrawBitmapText(g, body, fg, 2 - offset + travel, 15, 1, textWidth + 4, true);
+                g.Clip = old;
+            }
+
+            // barra de tempo restante
+            double total = Math.Max(1, notificationSeconds);
+            double left = Math.Max(0, (lcdNotificationUntil - DateTime.UtcNow).TotalSeconds);
+            int bar = (int)(156 * (left / total));
+            g.DrawRectangle(dimPen, 1, 38, 157, 3);
+            if (bar > 0) g.FillRectangle(fg, 2, 39, bar, 2);
         }
 
         private void DrawMiniVisualizer(Graphics g, Pen pen, int x, int y, int width, int height)
@@ -2034,7 +1516,7 @@ namespace LCDControlStudio
                 else if (useStyle == 10)
                 {
                     int yy = y + (int)((1.0f - level) * Math.Max(1, height - 1));
-                    g.DrawLine(pen, bx, yy, bx, yy);
+                    g.FillRectangle(pen.Brush, bx, yy, 1, 1);
                 }
                 else if (useStyle == 11)
                 {
@@ -2180,10 +1662,7 @@ namespace LCDControlStudio
             {
                 int fill = Math.Max(0, Math.Min(width, (int)(width * value)));
                 int yy = y + Math.Max(0, height / 2);
-                for (int bx = 0; bx < fill; bx++)
-                {
-                    g.DrawLine(pen, x + bx, yy, x + bx, yy);
-                }
+                if (fill > 0) g.FillRectangle(pen.Brush, x, yy, fill, 1);
             }
             else if (useStyle == 11)
             {
@@ -2314,29 +1793,6 @@ namespace LCDControlStudio
             }
         }
 
-        private void DrawXpOscilloscope(Graphics g, Pen pen, int x, int y, int width, int height)
-        {
-            if (width <= 1 || height <= 1)
-            {
-                return;
-            }
-
-            int mid = y + height / 2;
-            g.DrawLine(pen, x, mid, x + width - 1, mid);
-            int lastX = x;
-            int lastY = mid;
-            double amplitude = Math.Max(1.0, (height / 2.0 - 1.0) * Math.Max(0.22, audio.Peak * 1.45));
-            for (int i = 1; i < width; i++)
-            {
-                double left = Math.Sin((animationTick * 0.28) + (i * 0.22));
-                double right = Math.Sin((animationTick * 0.19) + (i * 0.41)) * audio.RightPeak;
-                int yy = mid + (int)((left * audio.LeftPeak + right) * amplitude);
-                yy = Math.Max(y, Math.Min(y + height - 1, yy));
-                g.DrawLine(pen, lastX, lastY, x + i, yy);
-                lastX = x + i;
-                lastY = yy;
-            }
-        }
 
         private void DrawCpuCoreWaveBar(Graphics g, Pen pen, int x, int y, int width, int height)
         {
@@ -2378,184 +1834,13 @@ namespace LCDControlStudio
             }
         }
 
-        private void DrawImageWidget(Graphics g, LayoutWidget widget, Rectangle bounds)
-        {
-            string imagePath = ResolveAssetPath(widget.Text);
-            if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
-            {
-                using (Brush brush = new SolidBrush(Color.FromArgb(80, 160, 80)))
-                {
-                    DrawBitmapText(g, "IMG?", brush, bounds.X, bounds.Y, 1, bounds.Width);
-                }
-                return;
-            }
 
-            Image image = GetCachedImage(imagePath);
-            if (image == null)
-            {
-                return;
-            }
 
-            try
-            {
-                if (ImageAnimator.CanAnimate(image))
-                {
-                    DateTime now = DateTime.UtcNow;
-                    if ((now - lastImageFrameUpdate).TotalMilliseconds >= 33)
-                    {
-                        AdvanceImageFrame(imagePath, image);
-                        ClearScaledImageCache();
-                        lastImageFrameUpdate = now;
-                    }
-                }
-                InterpolationMode oldMode = g.InterpolationMode;
-                PixelOffsetMode oldOffset = g.PixelOffsetMode;
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                Bitmap scaled = GetScaledImage(imagePath, image, bounds);
-                if (scaled != null)
-                {
-                    g.DrawImageUnscaled(scaled, bounds.X, bounds.Y);
-                }
-                g.InterpolationMode = oldMode;
-                g.PixelOffsetMode = oldOffset;
-            }
-            catch
-            {
-            }
-        }
 
-        private Bitmap GetScaledImage(string path, Image image, Rectangle bounds)
-        {
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                return null;
-            }
 
-            string key = path + "|" + bounds.X + "," + bounds.Y + "," + bounds.Width + "," + bounds.Height;
-            Bitmap scaled;
-            if (scaledImageCache.TryGetValue(key, out scaled))
-            {
-                return scaled;
-            }
 
-            scaled = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
-            using (Graphics imageGraphics = Graphics.FromImage(scaled))
-            {
-                imageGraphics.SmoothingMode = SmoothingMode.None;
-                imageGraphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-                imageGraphics.PixelOffsetMode = PixelOffsetMode.Half;
-                imageGraphics.DrawImage(image, new Rectangle(0, 0, bounds.Width, bounds.Height));
-            }
 
-            if (scaledImageCache.Count > 24)
-            {
-                ClearScaledImageCache();
-            }
 
-            scaledImageCache[key] = scaled;
-            return scaled;
-        }
-
-        private void ClearScaledImageCache()
-        {
-            foreach (Bitmap image in scaledImageCache.Values)
-            {
-                image.Dispose();
-            }
-            scaledImageCache.Clear();
-        }
-
-        private Image GetCachedImage(string path)
-        {
-            path = ResolveAssetPath(path);
-            Image image;
-            if (imageCache.TryGetValue(path, out image))
-            {
-                return image;
-            }
-
-            try
-            {
-                image = Image.FromFile(path);
-                imageCache[path] = image;
-                return image;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private void AdvanceImageFrame(string path, Image image)
-        {
-            try
-            {
-                FrameDimension dimension = new FrameDimension(image.FrameDimensionsList[0]);
-                int count = image.GetFrameCount(dimension);
-                if (count <= 1)
-                {
-                    return;
-                }
-
-                int index;
-                imageFrameIndexes.TryGetValue(path, out index);
-                index = (index + 1) % count;
-                image.SelectActiveFrame(dimension, index);
-                imageFrameIndexes[path] = index;
-            }
-            catch
-            {
-            }
-        }
-
-        private string AssetsPath()
-        {
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
-        }
-
-        private string ImportAssetFile(string sourcePath)
-        {
-            try
-            {
-                Directory.CreateDirectory(AssetsPath());
-                string safeName = Path.GetFileName(sourcePath);
-                string dest = Path.Combine(AssetsPath(), safeName);
-                File.Copy(sourcePath, dest, true);
-                return Path.Combine("Assets", safeName);
-            }
-            catch
-            {
-                return sourcePath;
-            }
-        }
-
-        private string ResolveAssetPath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return path;
-            }
-
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            string appRelative = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path);
-            if (File.Exists(appRelative))
-            {
-                return appRelative;
-            }
-
-            string assetByName = Path.Combine(AssetsPath(), Path.GetFileName(path));
-            if (File.Exists(assetByName))
-            {
-                return assetByName;
-            }
-
-            return path;
-        }
 
         private void DrawMic(Graphics g, Pen pen, int x, int y, bool active)
         {
@@ -2571,18 +1856,6 @@ namespace LCDControlStudio
             g.DrawLine(pen, x + 1, y + 9, x + 7, y + 9);
         }
 
-        private Bitmap ScalePreview(Bitmap frame, int scale)
-        {
-            Bitmap scaled = new Bitmap(frame.Width * scale, frame.Height * scale);
-            using (Graphics g = Graphics.FromImage(scaled))
-            {
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.Clear(Color.Black);
-                g.DrawImage(frame, new Rectangle(0, 0, scaled.Width, scaled.Height));
-            }
-            return scaled;
-        }
 
         private string Short(string value, int length)
         {
@@ -2590,224 +1863,16 @@ namespace LCDControlStudio
             return value.Length <= length ? value : value.Substring(0, length - 1) + ".";
         }
 
-        private void ConfigureNumber(NumericUpDown input, int min, int max, int value)
-        {
-            input.Minimum = min;
-            input.Maximum = max;
-            input.Value = value;
-            input.Height = 28;
-        }
 
-        private void AddCustomWidget()
-        {
-            string type = widgetType.SelectedItem == null ? "Texto" : widgetType.SelectedItem.ToString();
-            AddWidgetAt(type, 60, 18);
-        }
 
-        private void AddWidgetAt(string type, int x, int y)
-        {
-            LayoutWidget widget = CreateWidget(type, x, y);
-            customWidgets.Add(widget);
-            selectedWidgetIndex = customWidgets.Count - 1;
-            RefreshWidgetList();
-            MarkProfileDirty();
-        }
 
-        private LayoutWidget CreateWidget(string type, int x, int y)
-        {
-            int width = type == "Circle" || type == "Square" ? 28 : (type.Contains("VU") || type.Contains("Audio") || type.Contains("visualizer") || type.Contains("XP") || type.Contains("Imagem") ? 70 : 60);
-            int height = type == "Circle" || type == "Square" ? 28 : (type == "Rectangle" ? 18 : (type.Contains("Imagem") ? 20 : (type.Contains("analogico") || type.Contains("duplo") ? 22 : (type.Contains("barra") || type.Contains("cores") || type.Contains("digital") || type.Contains("XP") ? 9 : 8))));
-            return new LayoutWidget
-            {
-                Type = type,
-                Page = EditorPage(),
-                X = x,
-                Y = y,
-                Width = width,
-                Height = height,
-                Scale = 1,
-                Style = Math.Max(0, widgetStyle.SelectedIndex),
-                FontFace = Math.Max(0, widgetFont.SelectedIndex),
-                FontSize = (float)widgetFontSize.Value,
-                Rotation = RotationValue(),
-                Text = string.IsNullOrWhiteSpace(widgetText.Text) ? type : widgetText.Text
-            };
-        }
 
-        private void ImportImageWidget()
-        {
-            using (OpenFileDialog dialog = new OpenFileDialog())
-            {
-                dialog.Title = "Import image or GIF";
-                dialog.Filter = "Images and GIFs|*.png;*.gif;*.bmp;*.jpg;*.jpeg|All files|*.*";
-                if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
-                {
-                    return;
-                }
 
-                LayoutWidget widget = CreateWidget("Imagem/GIF", 45, 14);
-                widget.Text = ImportAssetFile(dialog.FileName);
-                widget.Width = 70;
-                widget.Height = 22;
-                customWidgets.Add(widget);
-                selectedWidgetIndex = customWidgets.Count - 1;
-                RefreshWidgetList();
-                LoadSelectedWidgetIntoEditor();
-                MarkProfileDirty();
-            }
-        }
 
-        private void RemoveSelectedWidget()
-        {
-            int index = SelectedWidgetGlobalIndex();
-            if (index >= 0 && index < customWidgets.Count)
-            {
-                customWidgets.RemoveAt(index);
-                selectedWidgetIndex = -1;
-                RefreshWidgetList();
-                MarkProfileDirty();
-            }
-        }
 
-        private void MoveSelectedLayer(int direction)
-        {
-            int index = SelectedWidgetGlobalIndex();
-            if (index < 0 || index >= customWidgets.Count)
-            {
-                return;
-            }
 
-            LayoutWidget widget = customWidgets[index];
-            int target;
-            if (direction > 100) target = customWidgets.Count - 1;
-            else if (direction < -100) target = 0;
-            else target = Math.Max(0, Math.Min(customWidgets.Count - 1, index + direction));
 
-            if (target == index)
-            {
-                return;
-            }
 
-            customWidgets.RemoveAt(index);
-            customWidgets.Insert(target, widget);
-            selectedWidgetIndex = target;
-            RefreshWidgetList();
-            LoadSelectedWidgetIntoEditor();
-            MarkProfileDirty();
-        }
-
-        private void ClearCurrentPage()
-        {
-            LcdPage target = EditorPage();
-            for (int i = customWidgets.Count - 1; i >= 0; i--)
-            {
-                if (customWidgets[i].Page == target)
-                {
-                    customWidgets.RemoveAt(i);
-                }
-            }
-            selectedWidgetIndex = -1;
-            RefreshWidgetList();
-            MarkProfileDirty();
-        }
-
-        private void RefreshWidgetList()
-        {
-            bool wasUpdating = updatingEditor;
-            updatingEditor = true;
-            widgetList.Items.Clear();
-            widgetListIndexes.Clear();
-            for (int i = 0; i < customWidgets.Count; i++)
-            {
-                LayoutWidget widget = customWidgets[i];
-                if (widget.Page != EditorPage())
-                {
-                    continue;
-                }
-                widgetListIndexes.Add(i);
-                widgetList.Items.Add((i == selectedWidgetIndex ? "* " : "  ") + widget.Type + "  X" + widget.X + " Y" + widget.Y);
-            }
-
-            int listIndex = widgetListIndexes.IndexOf(selectedWidgetIndex);
-            if (listIndex >= 0 && listIndex < widgetList.Items.Count)
-            {
-                widgetList.SelectedIndex = listIndex;
-            }
-            updatingEditor = wasUpdating;
-        }
-
-        private int SelectedWidgetGlobalIndex()
-        {
-            int listIndex = widgetList.SelectedIndex;
-            if (listIndex >= 0 && listIndex < widgetListIndexes.Count)
-            {
-                return widgetListIndexes[listIndex];
-            }
-            return selectedWidgetIndex;
-        }
-
-        private void DrawCustomLayout(Graphics g, Brush fg, Brush dim, Pen pen, Pen dimPen, Font tiny)
-        {
-            for (int i = 0; i < customWidgets.Count; i++)
-            {
-                LayoutWidget widget = customWidgets[i];
-                if (widget.Page != page)
-                {
-                    continue;
-                }
-
-                Rectangle bounds = WidgetBounds(widget);
-                GraphicsState state = null;
-                if (NormalizeRotation(widget.Rotation) != 0)
-                {
-                    state = g.Save();
-                    g.TranslateTransform(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
-                    g.RotateTransform(NormalizeRotation(widget.Rotation));
-                    g.TranslateTransform(-(bounds.X + bounds.Width / 2f), -(bounds.Y + bounds.Height / 2f));
-                }
-
-                if (widget.Type == "Texto") DrawWidgetText(g, widget.Text, fg, widget);
-                else if (widget.Type == "Data") DrawWidgetText(g, DateTime.Now.ToString("dd-MM-yyyy"), fg, widget);
-                else if (widget.Type == "Hora") DrawWidgetText(g, DateTime.Now.ToString("HH:mm:ss"), fg, widget);
-                else if (widget.Type == "FPS texto") DrawWidgetText(g, system.DisplayFps > 0 ? "FPS " + system.DisplayFps.ToString("0") : "FPS N/A", fg, widget);
-                else if (widget.Type == "CPU texto") DrawWidgetText(g, "CPU " + system.Cpu.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "CPU %") DrawWidgetText(g, system.Cpu.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "CPU barra") { if (widget.Style == 8) DrawCpuCoreWaveBar(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height); else DrawStyledBar(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, system.Cpu / 100f, widget.Style); }
-                else if (widget.Type == "CPU cores") DrawCpuCores(g, pen, dimPen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-                else if (widget.Type == "CPU temp" || widget.Type == "CPU temp (MSI)") DrawWidgetText(g, system.CpuTemperature > 0 ? "CPU " + system.CpuTemperature.ToString("0") + "C" : "CPU N/A", fg, widget);
-                else if (widget.Type == "GPU texto") DrawWidgetText(g, "GPU " + system.Gpu.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "GPU %") DrawWidgetText(g, system.Gpu.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "GPU barra") DrawStyledBar(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, system.Gpu / 100f, widget.Style);
-                else if (widget.Type == "GPU temp" || widget.Type == "GPU temp (MSI)") DrawWidgetText(g, system.GpuTemperature > 0 ? "GPU " + system.GpuTemperature.ToString("0") + "C" : "GPU N/A", fg, widget);
-                else if (widget.Type == "RAM texto") DrawWidgetText(g, "RAM " + system.Memory.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "RAM %") DrawWidgetText(g, system.Memory.ToString("0") + "%", fg, widget);
-                else if (widget.Type == "RAM barra") DrawStyledBar(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, system.Memory / 100f, widget.Style);
-                else if (widget.Type == "Rede estado") DrawWidgetText(g, "NET " + (system.NetworkKbps > 1 ? "ON " : "IDLE ") + system.NetworkKbps.ToString("0") + "K", fg, widget);
-                else if (widget.Type == "Net in barra") DrawNetInBar(g, pen, dimPen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-                else if (widget.Type == "Bluetooth estado") DrawWidgetText(g, BluetoothLabel(), fg, widget);
-                else if (widget.Type == "Volume barra") DrawStyledBar(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, audio.Peak, widget.Style);
-                else if (widget.Type == "Audio barras") DrawMiniVisualizer(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "Speaker visualizer") DrawSpeakerVisualizer(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "XP visualizer") DrawXpVisualizer(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "XP stereo bars") DrawXpStereoBars(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "XP oscilloscope") DrawXpOscilloscope(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-                else if (widget.Type == "VU digital") DrawStereoVu(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "VU duplo") DrawStereoVu(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height, widget.Style);
-                else if (widget.Type == "VU analogico duplo") DrawStereoAnalogVu(g, pen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-                else if (widget.Type == "Imagem/GIF") DrawImageWidget(g, widget, bounds);
-                else if (widget.Type == "Rectangle") g.DrawRectangle(pen, bounds.X, bounds.Y, Math.Max(1, bounds.Width - 1), Math.Max(1, bounds.Height - 1));
-                else if (widget.Type == "Square") g.DrawRectangle(pen, bounds.X, bounds.Y, Math.Max(1, Math.Min(bounds.Width, bounds.Height) - 1), Math.Max(1, Math.Min(bounds.Width, bounds.Height) - 1));
-                else if (widget.Type == "Circle") g.DrawEllipse(pen, bounds.X, bounds.Y, Math.Max(1, bounds.Width - 1), Math.Max(1, bounds.Height - 1));
-                if (state != null)
-                {
-                    g.Restore(state);
-                }
-                if (i == selectedWidgetIndex)
-                {
-                    g.DrawRectangle(dimPen, bounds.X, bounds.Y, Math.Max(1, bounds.Width - 1), Math.Max(1, bounds.Height - 1));
-                }
-            }
-        }
 
         private bool HasPageWidgets(LcdPage targetPage)
         {
@@ -2817,75 +1882,8 @@ namespace LCDControlStudio
         private void LoadDefaultDashboardLayout()
         {
             customWidgets.Clear();
-            AddDefaultClockWidgets(LcdPage.Dashboard);
-            AddDefaultWidget(LcdPage.Dashboard, "CPU texto", "CPU", 3, 12, 27, 7, 1, 0);
-            AddDefaultWidget(LcdPage.Dashboard, "CPU cores", "CPU", 32, 13, 54, 4, 1, 1);
-            AddDefaultWidget(LcdPage.Dashboard, "RAM texto", "RAM", 91, 12, 28, 7, 1, 0);
-            AddDefaultWidget(LcdPage.Dashboard, "RAM barra", "RAM", 121, 13, 36, 4, 1, 7);
-            AddDefaultWidget(LcdPage.Dashboard, "GPU texto", "GPU", 3, 21, 32, 7, 1, 0);
-            AddDefaultWidget(LcdPage.Dashboard, "GPU barra", "GPU", 38, 22, 28, 4, 1, 7);
-            AddDefaultWidget(LcdPage.Dashboard, "Bluetooth estado", "BT", 70, 21, 35, 7, 1, 0);
-            AddDefaultWidget(LcdPage.Dashboard, "Net in barra", "NET", 109, 20, 48, 9, 1, 7);
-            AddDefaultWidget(LcdPage.Dashboard, "XP oscilloscope", "SCOPE", 3, 31, 154, 10, 1, 8);
-
-            AddDefaultClockWidgets(LcdPage.DashboardAlt);
-            AddDefaultWidget(LcdPage.DashboardAlt, "CPU texto", "CPU", 3, 13, 28, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardAlt, "CPU barra", "CPU", 33, 14, 54, 4, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardAlt, "RAM texto", "RAM", 92, 13, 28, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardAlt, "RAM barra", "RAM", 122, 14, 35, 4, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardAlt, "GPU texto", "GPU", 3, 22, 32, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardAlt, "GPU barra", "GPU", 38, 23, 28, 4, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardAlt, "Rede estado", "NET", 70, 22, 35, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardAlt, "Net in barra", "NET", 109, 20, 48, 9, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardAlt, "XP stereo bars", "AUD", 3, 32, 154, 9, 1, 6);
-
-            AddDefaultClockWidgets(LcdPage.DashboardCompact);
-            AddDefaultWidget(LcdPage.DashboardCompact, "CPU cores", "CPU", 54, 14, 103, 4, 1, 1);
-            AddDefaultWidget(LcdPage.DashboardCompact, "CPU %", "CPU", 3, 24, 24, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardCompact, "CPU barra", "CPU", 30, 25, 48, 4, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardCompact, "RAM %", "RAM", 83, 24, 24, 7, 1, 0);
-            AddDefaultWidget(LcdPage.DashboardCompact, "RAM barra", "RAM", 110, 25, 47, 4, 1, 7);
-            AddDefaultWidget(LcdPage.DashboardCompact, "Speaker visualizer", "AUD", 3, 34, 154, 7, 1, 6);
-
-            AddDefaultClockWidgets(LcdPage.SystemDetail);
-            AddDefaultWidget(LcdPage.SystemDetail, "CPU texto", "CPU", 5, 13, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemDetail, "CPU cores", "CPU", 48, 14, 105, 5, 1, 1);
-            AddDefaultWidget(LcdPage.SystemDetail, "GPU texto", "GPU", 5, 24, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemDetail, "GPU barra", "GPU", 48, 25, 105, 5, 1, 1);
-            AddDefaultWidget(LcdPage.SystemDetail, "RAM texto", "RAM", 5, 34, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemDetail, "RAM barra", "RAM", 48, 35, 105, 5, 1, 1);
-
-            AddDefaultClockWidgets(LcdPage.SystemAlt);
-            AddDefaultWidget(LcdPage.SystemAlt, "CPU texto", "CPU", 5, 13, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemAlt, "CPU barra", "CPU", 49, 14, 104, 4, 1, 7);
-            AddDefaultWidget(LcdPage.SystemAlt, "CPU cores", "CPU", 49, 21, 104, 4, 1, 1);
-            AddDefaultWidget(LcdPage.SystemAlt, "GPU texto", "GPU", 5, 28, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemAlt, "GPU barra", "GPU", 49, 29, 104, 4, 1, 7);
-            AddDefaultWidget(LcdPage.SystemAlt, "RAM texto", "RAM", 5, 36, 42, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemAlt, "RAM barra", "RAM", 49, 37, 104, 4, 1, 7);
-
-            AddDefaultClockWidgets(LcdPage.SystemCompact);
-            AddDefaultWidget(LcdPage.SystemCompact, "CPU %", "CPU", 5, 13, 24, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemCompact, "CPU cores", "CPU", 32, 14, 123, 5, 1, 1);
-            AddDefaultWidget(LcdPage.SystemCompact, "RAM %", "RAM", 5, 24, 24, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemCompact, "RAM barra", "RAM", 32, 25, 123, 5, 1, 7);
-            AddDefaultWidget(LcdPage.SystemCompact, "GPU %", "GPU", 5, 35, 24, 7, 1, 0);
-            AddDefaultWidget(LcdPage.SystemCompact, "GPU barra", "GPU", 32, 36, 72, 4, 1, 7);
-            AddDefaultWidget(LcdPage.SystemCompact, "Net in barra", "NET", 109, 34, 48, 8, 1, 7);
-
-            AddDefaultClockWidgets(LcdPage.Player);
-            AddDefaultWidget(LcdPage.Player, "Volume barra", "VOL", 5, 14, 150, 6, 1, 1);
-            AddDefaultWidget(LcdPage.Player, "Speaker visualizer", "AUD", 5, 25, 150, 14, 1, 1);
-
-            AddDefaultClockWidgets(LcdPage.AudioDetail);
-            AddDefaultWidget(LcdPage.AudioDetail, "XP oscilloscope", "SCOPE", 3, 13, 154, 16, 1, 8);
-            AddDefaultWidget(LcdPage.AudioDetail, "VU digital", "VU", 3, 34, 154, 7, 1, 1);
-            AddDefaultClockWidgets(LcdPage.AudioAlt);
-            AddDefaultWidget(LcdPage.AudioAlt, "XP oscilloscope", "SCOPE", 3, 13, 154, 13, 1, 8);
-            AddDefaultWidget(LcdPage.AudioAlt, "VU analogico duplo", "VU", 3, 26, 154, 16, 1, 0);
-            AddDefaultClockWidgets(LcdPage.AudioXp);
-            AddDefaultWidget(LcdPage.AudioXp, "XP oscilloscope", "SCOPE", 3, 13, 154, 28, 1, 8);
-            selectedWidgetIndex = customWidgets.Count > 0 ? 0 : -1;
+            BuildDefaultPages(customWidgets);
+            selectedWidgetIndex = -1;
             RefreshWidgetList();
             LoadSelectedWidgetIntoEditor();
         }
@@ -2901,78 +1899,9 @@ namespace LCDControlStudio
             AddDefaultWidget(pageValue, "Hora", "TIME", 111, 1, 46, 7, 1, 0);
         }
 
-        private void LoadSelectedWidgetIntoEditor()
-        {
-            if (updatingEditor)
-            {
-                return;
-            }
 
-            selectedWidgetIndex = SelectedWidgetGlobalIndex();
-            if (selectedWidgetIndex < 0 || selectedWidgetIndex >= customWidgets.Count)
-            {
-                return;
-            }
 
-            LayoutWidget widget = customWidgets[selectedWidgetIndex];
-            updatingEditor = true;
-            widgetType.SelectedItem = widget.Type;
-            widgetText.Text = widget.Text ?? "";
-            widgetX.Value = ClampDecimal(widget.X, widgetX.Minimum, widgetX.Maximum);
-            widgetY.Value = ClampDecimal(widget.Y, widgetY.Minimum, widgetY.Maximum);
-            widgetWidth.Value = ClampDecimal(widget.Width, widgetWidth.Minimum, widgetWidth.Maximum);
-            widgetHeight.Value = ClampDecimal(widget.Height, widgetHeight.Minimum, widgetHeight.Maximum);
-            widgetScale.Value = ClampDecimal(widget.Scale <= 0 ? 1 : widget.Scale, widgetScale.Minimum, widgetScale.Maximum);
-            widgetStyle.SelectedIndex = Math.Max(0, Math.Min(widgetStyle.Items.Count - 1, widget.Style));
-            widgetFont.SelectedIndex = Math.Max(0, Math.Min(widgetFont.Items.Count - 1, widget.FontFace));
-            widgetFontSize.Value = ClampDecimalValue((decimal)(widget.FontSize <= 0 ? 7 : widget.FontSize), widgetFontSize.Minimum, widgetFontSize.Maximum);
-            widgetRotation.SelectedItem = NormalizeRotation(widget.Rotation).ToString();
-            updatingEditor = false;
-            UpdateEditorControlVisibility(widget);
-            RefreshWidgetList();
-        }
 
-        private void UpdateEditorControlVisibility(LayoutWidget widget)
-        {
-            bool textLike = widget.Type == "Texto";
-            bool bitmapTextLike = textLike || widget.Type.Contains("texto") || widget.Type.Contains("%") || widget.Type == "Hora" || widget.Type == "Data" || widget.Type.Contains("estado");
-            bool styleLike = widget.Type.Contains("barra") || widget.Type.Contains("cores") || widget.Type.Contains("VU") || widget.Type.Contains("visualizer") || widget.Type.Contains("XP");
-            widgetText.Visible = textLike || widget.Type == "Imagem/GIF";
-            widgetScale.Visible = bitmapTextLike;
-            widgetFontSize.Visible = bitmapTextLike;
-            widgetFont.Visible = bitmapTextLike;
-            widgetStyle.Visible = styleLike;
-        }
-
-        private void ApplyEditorToSelected()
-        {
-            if (updatingEditor || selectedWidgetIndex < 0 || selectedWidgetIndex >= customWidgets.Count)
-            {
-                return;
-            }
-
-            LayoutWidget widget = customWidgets[selectedWidgetIndex];
-            widget.Type = widgetType.SelectedItem == null ? widget.Type : widgetType.SelectedItem.ToString();
-            widget.Text = widgetText.Text;
-            widget.X = (int)widgetX.Value;
-            widget.Y = (int)widgetY.Value;
-            widget.Width = (int)widgetWidth.Value;
-            widget.Height = (int)widgetHeight.Value;
-            widget.Scale = (int)widgetScale.Value;
-            widget.Style = widgetStyle.SelectedIndex;
-            widget.FontFace = widgetFont.SelectedIndex;
-            widget.FontSize = (float)widgetFontSize.Value;
-            widget.Rotation = RotationValue();
-            MarkProfileDirty();
-            RefreshWidgetList();
-        }
-
-        private int RotationValue()
-        {
-            if (widgetRotation.SelectedItem == null) return 0;
-            int value;
-            return int.TryParse(widgetRotation.SelectedItem.ToString(), out value) ? NormalizeRotation(value) : 0;
-        }
 
         private int NormalizeRotation(int value)
         {
@@ -2985,48 +1914,6 @@ namespace LCDControlStudio
             return 0;
         }
 
-        private void ApplySizePresetToSelected()
-        {
-            if (updatingEditor || widgetSize.SelectedIndex <= 0 || selectedWidgetIndex < 0 || selectedWidgetIndex >= customWidgets.Count)
-            {
-                return;
-            }
-
-            LayoutWidget widget = customWidgets[selectedWidgetIndex];
-            if (widgetSize.SelectedIndex == 1)
-            {
-                widget.Width = 32;
-                widget.Height = 6;
-            }
-            else if (widgetSize.SelectedIndex == 2)
-            {
-                widget.Width = 70;
-                widget.Height = 10;
-            }
-            else if (widgetSize.SelectedIndex == 3)
-            {
-                widget.Width = 110;
-                widget.Height = 16;
-            }
-            else if (widgetSize.SelectedIndex == 4)
-            {
-                widget.Width = 150;
-                widget.Height = 8;
-            }
-            else if (widgetSize.SelectedIndex == 5)
-            {
-                widget.Width = 48;
-                widget.Height = 26;
-            }
-
-            updatingEditor = true;
-            widgetWidth.Value = ClampDecimal(widget.Width, widgetWidth.Minimum, widgetWidth.Maximum);
-            widgetHeight.Value = ClampDecimal(widget.Height, widgetHeight.Minimum, widgetHeight.Maximum);
-            widgetSize.SelectedIndex = 0;
-            updatingEditor = false;
-            MarkProfileDirty();
-            RefreshWidgetList();
-        }
 
         private decimal ClampDecimal(int value, decimal min, decimal max)
         {
@@ -3045,339 +1932,19 @@ namespace LCDControlStudio
             return new Rectangle(widget.X, widget.Y, width, height);
         }
 
-        private void ClampWidgetToScreen(LayoutWidget widget)
-        {
-            widget.Width = Math.Max(1, Math.Min(240, widget.Width));
-            widget.Height = Math.Max(1, Math.Min(80, widget.Height));
-            widget.X = Math.Max(-widget.Width + 1, Math.Min(159, widget.X));
-            widget.Y = Math.Max(-widget.Height + 1, Math.Min(42, widget.Y));
-            if (snapToGrid.Checked)
-            {
-                widget.X = (widget.X / 2) * 2;
-                widget.Y = (widget.Y / 2) * 2;
-            }
-        }
 
-        private void PreviewMouseDown(object sender, MouseEventArgs e)
-        {
-            Point lcdPoint;
-            if (!TryPreviewToLcd(e.Location, out lcdPoint))
-            {
-                return;
-            }
 
-            selectedWidgetIndex = HitTestWidget(lcdPoint);
-            RefreshWidgetList();
-            LoadSelectedWidgetIntoEditor();
-            if (selectedWidgetIndex >= 0)
-            {
-                Rectangle bounds = WidgetBounds(customWidgets[selectedWidgetIndex]);
-                dragOffset = new Point(lcdPoint.X - bounds.X, lcdPoint.Y - bounds.Y);
-                draggingWidget = true;
-            }
-        }
 
-        private void PreviewDragDrop(object sender, DragEventArgs e)
-        {
-            string type = e.Data.GetData(DataFormats.Text) as string;
-            if (string.IsNullOrEmpty(type))
-            {
-                return;
-            }
 
-            Point local = preview.PointToClient(new Point(e.X, e.Y));
-            Point lcdPoint;
-            if (!TryPreviewToLcd(local, out lcdPoint))
-            {
-                lcdPoint = new Point(60, 18);
-            }
 
-            AddWidgetAt(type, lcdPoint.X, lcdPoint.Y);
-        }
-
-        private void PreviewMouseMove(object sender, MouseEventArgs e)
-        {
-            if (!draggingWidget || selectedWidgetIndex < 0 || selectedWidgetIndex >= customWidgets.Count)
-            {
-                return;
-            }
-
-            Point lcdPoint;
-            if (!TryPreviewToLcd(e.Location, out lcdPoint))
-            {
-                return;
-            }
-
-            LayoutWidget widget = customWidgets[selectedWidgetIndex];
-            widget.X = lcdPoint.X - dragOffset.X;
-            widget.Y = lcdPoint.Y - dragOffset.Y;
-            ClampWidgetToScreen(widget);
-            LoadSelectedWidgetIntoEditor();
-            MarkProfileDirty();
-        }
-
-        private void SaveSettings()
-        {
-            if (loadingSettings || !allowProfileSave)
-            {
-                return;
-            }
-
-            try
-            {
-                string path = SettingsPath();
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (StreamWriter writer = new StreamWriter(path, false, Encoding.UTF8))
-                {
-                    writer.WriteLine("version=9");
-                    writer.WriteLine("page=" + PageName(page));
-                    writer.WriteLine("sendToLcd=" + sendToLcd.Checked);
-                    writer.WriteLine("visualStyle=" + visualStyle.SelectedIndex);
-                    writer.WriteLine("barMode=" + barMode.SelectedIndex);
-                    writer.WriteLine("lcdFps=" + lcdFps.SelectedIndex);
-                    writer.WriteLine("previewFps=" + previewFps.SelectedIndex);
-                    writer.WriteLine("ledEnabled=" + ledEnabled.Checked);
-                    writer.WriteLine("ledMode=" + ledMode.SelectedIndex);
-                    writer.WriteLine("ledColorPreset=" + ledColorPreset.SelectedIndex);
-                    writer.WriteLine("ledColor=" + ledBaseColor.R + "," + ledBaseColor.G + "," + ledBaseColor.B);
-                    writer.WriteLine("ledSensitivity=" + ledSensitivity.Value);
-                    writer.WriteLine("ledSmooth=" + ledSmooth.Value);
-                    writer.WriteLine("ledBassGain=" + ledBassGain.Value);
-                    writer.WriteLine("ledMidGain=" + ledMidGain.Value);
-                    writer.WriteLine("ledTrebleGain=" + ledTrebleGain.Value);
-                    writer.WriteLine("ledIdleTime=" + ledIdleTime.Value);
-                    for (int i = 0; i < buttonActions.Length; i++)
-                    {
-                        writer.WriteLine("button" + i + "=" + EncodeSetting(buttonActions[i].SelectedItem == null ? "" : buttonActions[i].SelectedItem.ToString()));
-                    }
-                    foreach (LayoutWidget widget in customWidgets)
-                    {
-                        writer.WriteLine(string.Join("|", new[]
-                        {
-                            PageName(widget.Page),
-                            EncodeSetting(widget.Type ?? ""),
-                            widget.X.ToString(),
-                            widget.Y.ToString(),
-                            widget.Width.ToString(),
-                            widget.Height.ToString(),
-                            widget.Scale.ToString(),
-                            EncodeSetting(widget.Text ?? ""),
-                            widget.Style.ToString(),
-                            widget.FontFace.ToString(),
-                            widget.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            widget.Rotation.ToString()
-                        }));
-                    }
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        private void SaveSettingsNow()
-        {
-            allowProfileSave = true;
-            try { SaveSettings(); }
-            finally { allowProfileSave = false; }
-        }
 
         private void MarkProfileDirty()
         {
-            if (!lcdStatus.Text.Contains("pending"))
-            {
-                lcdStatus.Text = "Preview changed - click Atualizar LCD";
-            }
+            if (loadingSettings) return;
+            profileDirtyAt = DateTime.UtcNow;
         }
 
-        private void LoadSettings()
-        {
-            string path = SettingsPath();
-            if (!File.Exists(path))
-            {
-                string defaultPath = DefaultProfilePath();
-                if (File.Exists(defaultPath))
-                {
-                    path = defaultPath;
-                }
-                else
-                {
-                    SyncPageSelector();
-                    return;
-                }
-            }
 
-            loadingSettings = true;
-            int profileVersion = 0;
-            try
-            {
-                List<LayoutWidget> loadedWidgets = new List<LayoutWidget>();
-                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-                foreach (string raw in lines)
-                {
-                    string line = raw ?? "";
-                    if (line.StartsWith("version=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        profileVersion = ParseInt(line.Substring(8), 0);
-                    }
-                    else if (line.StartsWith("page=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        page = PageFromName(line.Substring(5));
-                    }
-                    else if (line.StartsWith("sendToLcd=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool value;
-                        if (bool.TryParse(line.Substring(10), out value)) sendToLcd.Checked = value;
-                    }
-                    else if (line.StartsWith("visualStyle=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(visualStyle, line.Substring(12));
-                    }
-                    else if (line.StartsWith("barMode=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(barMode, line.Substring(8));
-                    }
-                    else if (line.StartsWith("lcdFps=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(lcdFps, line.Substring(7));
-                    }
-                    else if (line.StartsWith("previewFps=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(previewFps, line.Substring(11));
-                    }
-                    else if (line.StartsWith("ledEnabled=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool value;
-                        if (bool.TryParse(line.Substring(11), out value)) ledEnabled.Checked = value;
-                    }
-                    else if (line.StartsWith("ledMode=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(ledMode, line.Substring(8));
-                    }
-                    else if (line.StartsWith("ledColorPreset=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetComboIndex(ledColorPreset, line.Substring(15));
-                    }
-                    else if (line.StartsWith("ledColor=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ledBaseColor = ParseColor(line.Substring(9), ledBaseColor);
-                        UpdateLedPreview();
-                    }
-                    else if (line.StartsWith("ledSensitivity=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledSensitivity, line.Substring(15));
-                    }
-                    else if (line.StartsWith("ledSmooth=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledSmooth, line.Substring(10));
-                    }
-                    else if (line.StartsWith("ledBassGain=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledBassGain, line.Substring(12));
-                    }
-                    else if (line.StartsWith("ledMidGain=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledMidGain, line.Substring(11));
-                    }
-                    else if (line.StartsWith("ledTrebleGain=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledTrebleGain, line.Substring(14));
-                    }
-                    else if (line.StartsWith("ledIdleTime=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetTrackBarValue(ledIdleTime, line.Substring(12));
-                    }
-                    else if (line.StartsWith("button", StringComparison.OrdinalIgnoreCase))
-                    {
-                        int equals = line.IndexOf('=');
-                        int buttonIndex;
-                        if (equals > 6 && int.TryParse(line.Substring(6, equals - 6), out buttonIndex) && buttonIndex >= 0 && buttonIndex < buttonActions.Length)
-                        {
-                            SetComboText(buttonActions[buttonIndex], DecodeSetting(line.Substring(equals + 1)));
-                        }
-                    }
-                    else if (line.Contains("|"))
-                    {
-                        string[] parts = line.Split('|');
-                        if (parts.Length >= 7)
-                        {
-                            int offset = parts.Length >= 8 ? 1 : 0;
-                            loadedWidgets.Add(new LayoutWidget
-                            {
-                                Page = parts.Length >= 8 ? PageFromName(parts[0]) : LcdPage.Dashboard,
-                                Type = DecodeSetting(parts[0 + offset]),
-                                X = ParseInt(parts[1 + offset], 5),
-                                Y = ParseInt(parts[2 + offset], 12),
-                                Width = ParseInt(parts[3 + offset], 60),
-                                Height = ParseInt(parts[4 + offset], 7),
-                                Scale = ParseInt(parts[5 + offset], 1),
-                                Text = DecodeSetting(parts[6 + offset]),
-                                Style = parts.Length > 7 + offset ? ParseInt(parts[7 + offset], 0) : 0,
-                                FontFace = parts.Length > 8 + offset ? ParseInt(parts[8 + offset], 0) : 0,
-                                FontSize = parts.Length > 9 + offset ? ParseFloat(parts[9 + offset], 0) : 0,
-                                Rotation = parts.Length > 10 + offset ? ParseInt(parts[10 + offset], 0) : 0
-                            });
-                            if (!IsWidgetTypeAllowed(loadedWidgets[loadedWidgets.Count - 1].Type))
-                            {
-                                loadedWidgets.RemoveAt(loadedWidgets.Count - 1);
-                            }
-                        }
-                    }
-                }
-
-                if (loadedWidgets.Count > 0)
-                {
-                    List<LayoutWidget> defaultWidgets = new List<LayoutWidget>(customWidgets);
-                    customWidgets.Clear();
-                    customWidgets.AddRange(loadedWidgets);
-                    if (profileVersion < 6)
-                    {
-                        ApplyDefaultPresetPages(defaultWidgets);
-                    }
-                    foreach (LayoutWidget defaultWidget in defaultWidgets)
-                    {
-                        if (!customWidgets.Any(widget => widget.Page == defaultWidget.Page))
-                        {
-                            customWidgets.Add(CloneWidget(defaultWidget));
-                        }
-                    }
-                    selectedWidgetIndex = 0;
-                }
-            }
-            catch
-            {
-            }
-            finally
-            {
-                loadingSettings = false;
-                if (profileVersion < 3)
-                {
-                    sendToLcd.Checked = true;
-                }
-                RefreshWidgetList();
-                LoadSelectedWidgetIntoEditor();
-                SyncPageSelector();
-            }
-        }
-
-        private LayoutWidget CloneWidget(LayoutWidget widget)
-        {
-            return new LayoutWidget
-            {
-                Type = widget.Type,
-                Page = widget.Page,
-                X = widget.X,
-                Y = widget.Y,
-                Width = widget.Width,
-                Height = widget.Height,
-                Scale = widget.Scale,
-                Style = widget.Style,
-                FontFace = widget.FontFace,
-                FontSize = widget.FontSize,
-                Rotation = widget.Rotation,
-                Text = widget.Text
-            };
-        }
 
         private void ApplyDefaultPresetPages(List<LayoutWidget> defaultWidgets)
         {
@@ -3400,10 +1967,8 @@ namespace LCDControlStudio
 
         private bool IsPresetPage(LcdPage value)
         {
-            return Array.IndexOf(DashboardPages, value) >= 0
-                || Array.IndexOf(SystemPages, value) >= 0
-                || Array.IndexOf(MeterPages, value) >= 0
-                || value == LcdPage.Player;
+            // páginas prontas do app: todas as originais menos Custom 1-5 e as criadas pelo usuário
+            return (int)value < 1000 && value != LcdPage.Notification && Array.IndexOf(CustomPages, value) < 0;
         }
 
         private static string EncodeSetting(string value)
@@ -3463,55 +2028,8 @@ namespace LCDControlStudio
             }
         }
 
-        private bool IsWidgetTypeAllowed(string type)
-        {
-            foreach (object item in widgetType.Items)
-            {
-                if (string.Equals(Convert.ToString(item), type, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
 
-        private int HitTestWidget(Point point)
-        {
-            for (int i = customWidgets.Count - 1; i >= 0; i--)
-            {
-                if (customWidgets[i].Page != page)
-                {
-                    continue;
-                }
-                if (WidgetBounds(customWidgets[i]).Contains(point))
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
 
-        private bool TryPreviewToLcd(Point point, out Point lcdPoint)
-        {
-            lcdPoint = Point.Empty;
-            if (preview.Image == null || preview.Width <= 0 || preview.Height <= 0)
-            {
-                return false;
-            }
-
-            float scale = Math.Min(preview.Width / 160f, preview.Height / 43f);
-            int displayWidth = (int)(160 * scale);
-            int displayHeight = (int)(43 * scale);
-            int offsetX = (preview.Width - displayWidth) / 2;
-            int offsetY = (preview.Height - displayHeight) / 2;
-            if (point.X < offsetX || point.Y < offsetY || point.X >= offsetX + displayWidth || point.Y >= offsetY + displayHeight)
-            {
-                return false;
-            }
-
-            lcdPoint = new Point((int)((point.X - offsetX) / scale), (int)((point.Y - offsetY) / scale));
-            return true;
-        }
 
         private void DrawCpuCores(Graphics g, Pen pen, Pen dimPen, int x, int y, int width, int height)
         {
@@ -3545,6 +2063,8 @@ namespace LCDControlStudio
 
         private string PageName(LcdPage lcdPage)
         {
+            PageInfo registered = FindPage(lcdPage);
+            if (registered != null) return registered.Name;
             if (lcdPage == LcdPage.Dashboard) return "Dashboard";
             if (lcdPage == LcdPage.DashboardAlt) return "Dashboard 2";
             if (lcdPage == LcdPage.DashboardCompact) return "Dashboard 3";
@@ -3555,6 +2075,17 @@ namespace LCDControlStudio
             if (lcdPage == LcdPage.SystemAlt) return "System 2";
             if (lcdPage == LcdPage.SystemCompact) return "System 3";
             if (lcdPage == LcdPage.Player) return "Player";
+            if (lcdPage == LcdPage.Player2) return "Player 2";
+            if (lcdPage == LcdPage.Player3) return "Player 3";
+            if (lcdPage == LcdPage.Visual1) return "Visual";
+            if (lcdPage == LcdPage.Visual2) return "Visual 2";
+            if (lcdPage == LcdPage.Visual3) return "Visual 3";
+            if (lcdPage == LcdPage.Net1) return "Rede";
+            if (lcdPage == LcdPage.Net2) return "Rede 2";
+            if (lcdPage == LcdPage.Net3) return "Rede 3";
+            if (lcdPage == LcdPage.Info1) return "Info";
+            if (lcdPage == LcdPage.Info2) return "Info 2";
+            if (lcdPage == LcdPage.Info3) return "Info 3";
             if (lcdPage == LcdPage.Custom1) return "Custom 1";
             if (lcdPage == LcdPage.Custom2) return "Custom 2";
             if (lcdPage == LcdPage.Custom3) return "Custom 3";
@@ -3578,6 +2109,11 @@ namespace LCDControlStudio
                 return;
             }
 
+            if (!notificationsEnabled)
+            {
+                return;
+            }
+
             title = CleanNotificationPart(title);
             body = CleanNotificationPart(body);
             string combined = (title + " " + body).Trim();
@@ -3593,11 +2129,13 @@ namespace LCDControlStudio
                 return;
             }
 
+            if (combined.ToUpperInvariant().Contains("TESTE DO LCD")) notificationTestArrived = true;
             lastAcceptedNotification = combined;
             lastAcceptedNotificationAt = now;
-            lcdNotificationTitle = Short(string.IsNullOrWhiteSpace(title) ? "Windows" : title, 26);
-            lcdNotificationBody = Short(body, 26);
-            lcdNotificationUntil = now.AddSeconds(5);
+            lcdNotificationTitle = Short(string.IsNullOrWhiteSpace(title) ? "Windows" : title, 40);
+            lcdNotificationBody = Short(body, 160);
+            notificationShownAt = now;
+            lcdNotificationUntil = now.AddSeconds(notificationSeconds);
             OpenPage(LcdPage.Notification);
         }
 
@@ -3620,8 +2158,9 @@ namespace LCDControlStudio
 
             string upper = value.Trim().ToUpperInvariant();
             if (upper.Length < 4) return false;
-            if (upper == "WINDOWS" || upper == "NOTIFICATION" || upper == "NEW NOTIFICATION") return false;
-            if (upper.Contains("LCD CONTROL STUDIO") || upper.Contains("LCDCONTROL STUDIO")) return false;
+            if (upper == "WINDOWS" || upper == "NOTIFICATION" || upper == "NEW NOTIFICATION" || upper == "NOVA NOTIFICAÇÃO") return false;
+            bool isTest = upper.Contains("TESTE DO LCD") && DateTime.UtcNow < notificationTestUntil;
+            if (!isTest && (upper.Contains("LCD CONTROL STUDIO") || upper.Contains("LCDCONTROL STUDIO"))) return false;
             if (upper.Contains("WINDOWS NOTIFICATION BRIDGE")) return false;
             if (upper.Contains("PREVIEW CHANGED") || upper.Contains("LCD UPDATED")) return false;
             if (upper.Contains("PROGRAM MANAGER") || upper.Contains("TASKBAR") || upper.Contains("SHELL_TRAYWND")) return false;
@@ -3660,35 +2199,6 @@ namespace LCDControlStudio
             }
         }
 
-        private void SetStartupEnabled(bool enabled)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
-                {
-                    if (key == null)
-                    {
-                        return;
-                    }
-
-                    if (enabled)
-                    {
-                        key.SetValue("LCDControlStudio", "\"" + Application.ExecutablePath + "\"");
-                    }
-                    else
-                    {
-                        key.DeleteValue("LCDControlStudio", false);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                startWithWindows.CheckedChanged -= delegate { SetStartupEnabled(startWithWindows.Checked); };
-                startWithWindows.Checked = IsStartupEnabled();
-                startWithWindows.CheckedChanged += delegate { SetStartupEnabled(startWithWindows.Checked); };
-                ShowNotification("LCD Control Studio", "Nao consegui alterar inicio com Windows: " + ex.Message);
-            }
-        }
     }
 
     internal enum LcdPage
@@ -3708,6 +2218,21 @@ namespace LCDControlStudio
         Custom3,
         Custom4,
         Custom5,
+        Player2,
+        Player3,
+        Visual1,
+        Visual2,
+        Visual3,
+        Net1,
+        Net2,
+        Net3,
+        Info1,
+        Info2,
+        Info3,
+        Visual4,
+        Visual5,
+        Visual6,
+        Visual7,
         Notification
     }
 
@@ -3725,6 +2250,17 @@ namespace LCDControlStudio
         public float FontSize;
         public int Rotation;
         public string Text;
+        // v2
+        public bool Fill;
+        public int Thickness = 1;
+        public int Align;
+        public int Anim;
+        public int Ink;
+
+        public LayoutWidget Clone()
+        {
+            return (LayoutWidget)MemberwiseClone();
+        }
     }
 
     internal sealed class ToastWatcher : IDisposable
@@ -3808,6 +2344,7 @@ namespace LCDControlStudio
             string value = ((className ?? "") + " " + (text ?? "")).ToUpperInvariant();
             return value.Contains("TOAST")
                 || value.Contains("NOTIFICATION")
+                || value.Contains("NOTIFICA")
                 || value.Contains("ACTION CENTER")
                 || value.Contains("WHATSAPP")
                 || value.Contains("TEAMS")
@@ -3839,8 +2376,9 @@ namespace LCDControlStudio
             string value = text.Trim();
             if (value.Length < 3) return false;
             string upper = value.ToUpperInvariant();
-            if (upper == "WINDOWS" || upper == "NOTIFICATION" || upper == "NEW NOTIFICATION") return false;
-            if (upper.Contains("LCD CONTROL STUDIO") || upper.Contains("LCDCONTROL STUDIO")) return false;
+            if (upper == "WINDOWS" || upper == "NOTIFICATION" || upper == "NEW NOTIFICATION" || upper == "NOVA NOTIFICAÇÃO" || upper == "NOTIFICAÇÃO" || upper == "NOVA NOTIFICACAO") return false;
+            if (upper == "LCDCONTROL STUDIO" || upper == "LCD CONTROL STUDIO") return false;
+            if (upper == "FECHAR" || upper == "CLOSE" || upper == "DISMISS" || upper == "IGNORAR" || upper.StartsWith("CONFIGURA")) return false;
             if (upper.Contains("PROGRAM MANAGER")) return false;
             if (upper.Contains("SHELL_TRAYWND") || upper.Contains("TASKBAR") || upper.Contains("BARRA DE TAREFAS")) return false;
             if (upper.Contains("ACTION CENTER") && upper.Length < 24) return false;
@@ -3980,21 +2518,57 @@ namespace LCDControlStudio
         XpGreen,
         Amber,
         Ice,
-        Contrast
+        Contrast,
+        NeonPurple,
+        Red,
+        Ocean,
+        Pink,
+        Sunset,
+        Matrix
     }
 
     internal sealed class Palette
     {
+        public static readonly string[] Names =
+        {
+            "Verde clássico", "Âmbar", "Gelo", "Branco", "Roxo neon",
+            "Vermelho", "Oceano", "Rosa", "Pôr do sol", "Matrix"
+        };
+
         public Color Background;
         public Color Foreground;
         public Color Dim;
+        public Color Accent;
+        public Color Accent2;
 
+        // Todas as cores "acesas" ficam com luminancia > 60 para continuarem acesas no LCD monocromatico.
         public static Palette For(Theme theme)
         {
-            if (theme == Theme.Amber) return new Palette { Background = Color.FromArgb(10, 7, 3), Foreground = Color.FromArgb(255, 212, 117), Dim = Color.FromArgb(164, 111, 43) };
-            if (theme == Theme.Ice) return new Palette { Background = Color.FromArgb(2, 9, 13), Foreground = Color.FromArgb(190, 246, 255), Dim = Color.FromArgb(83, 151, 166) };
-            if (theme == Theme.Contrast) return new Palette { Background = Color.Black, Foreground = Color.White, Dim = Color.FromArgb(160, 160, 160) };
-            return new Palette { Background = Color.FromArgb(3, 11, 5), Foreground = Color.FromArgb(174, 255, 152), Dim = Color.FromArgb(68, 146, 82) };
+            switch (theme)
+            {
+                case Theme.Amber: return Make(10, 7, 3, 255, 212, 117, 164, 111, 43, 255, 150, 40, 255, 236, 180);
+                case Theme.Ice: return Make(2, 9, 13, 190, 246, 255, 83, 151, 166, 90, 200, 255, 230, 255, 255);
+                case Theme.Contrast: return Make(0, 0, 0, 255, 255, 255, 160, 160, 160, 200, 200, 200, 255, 255, 255);
+                case Theme.NeonPurple: return Make(8, 2, 16, 214, 160, 255, 130, 80, 190, 255, 70, 220, 120, 200, 255);
+                case Theme.Red: return Make(14, 2, 2, 255, 120, 110, 170, 60, 60, 255, 40, 40, 255, 200, 90);
+                case Theme.Ocean: return Make(1, 6, 18, 120, 200, 255, 60, 120, 190, 0, 170, 255, 80, 255, 200);
+                case Theme.Pink: return Make(16, 3, 10, 255, 160, 210, 180, 90, 140, 255, 80, 170, 255, 210, 120);
+                case Theme.Sunset: return Make(14, 5, 10, 255, 190, 120, 190, 100, 110, 255, 90, 60, 255, 220, 90);
+                case Theme.Matrix: return Make(0, 4, 0, 90, 255, 120, 30, 140, 60, 0, 255, 70, 200, 255, 200);
+                default: return Make(3, 11, 5, 174, 255, 152, 68, 146, 82, 90, 255, 120, 255, 235, 110);
+            }
+        }
+
+        private static Palette Make(int br, int bg, int bb, int fr, int fg, int fb, int dr, int dg, int db, int ar, int ag, int ab, int a2r, int a2g, int a2b)
+        {
+            return new Palette
+            {
+                Background = Color.FromArgb(br, bg, bb),
+                Foreground = Color.FromArgb(fr, fg, fb),
+                Dim = Color.FromArgb(dr, dg, db),
+                Accent = Color.FromArgb(ar, ag, ab),
+                Accent2 = Color.FromArgb(a2r, a2g, a2b)
+            };
         }
     }
 
@@ -4022,10 +2596,10 @@ namespace LCDControlStudio
 
     internal static class LcdWorkerShared
     {
-        public const string MapName = @"Local\LCDControlStudio_FrameMap";
-        public const string FrameEventName = @"Local\LCDControlStudio_FrameEvent";
-        public const string StopEventName = @"Local\LCDControlStudio_StopEvent";
-        public const int MapSize = 8192;
+        // v2: o mapa cresceu para caber o quadro colorido do G19 (320x240 BGRA).
+        public const string MapName = @"Local\LCDControlStudio_FrameMap_v2";
+        public const string FrameEventName = @"Local\LCDControlStudio_FrameEvent_v2";
+        public const string StopEventName = @"Local\LCDControlStudio_StopEvent_v2";
         public const int Magic = 0x4C435344;
         public const int MagicOffset = 0;
         public const int CommandOffset = 4;
@@ -4034,8 +2608,15 @@ namespace LCDControlStudio
         public const int MonoOffset = 16;
         public const int ColorOffset = 20;
         public const int HeartbeatOffset = 24;
+        public const int ColorCommandOffset = 32;
+        public const int ColorAckOffset = 36;
         public const int FrameOffset = 64;
         public const int FrameSize = 160 * 43;
+        public const int ColorWidth = 320;
+        public const int ColorHeight = 240;
+        public const int ColorFrameOffset = 8192;
+        public const int ColorFrameSize = ColorWidth * ColorHeight * 4;
+        public const int MapSize = ColorFrameOffset + ColorFrameSize;
     }
 
     internal sealed class ResilientLogitechLcdDriver : IDisposable
@@ -4088,6 +2669,34 @@ namespace LCDControlStudio
             }
             RefreshStatus();
             return true;
+        }
+
+        private int colorCommandId;
+
+        public bool SendColorBytes(byte[] frame)
+        {
+            EnsureWorker();
+            if (accessor == null || frameEvent == null || !IsInitialized || frame == null || frame.Length < LcdWorkerShared.ColorFrameSize)
+            {
+                return false;
+            }
+
+            lock (sync)
+            {
+                colorCommandId++;
+                accessor.WriteArray(LcdWorkerShared.ColorFrameOffset, frame, 0, LcdWorkerShared.ColorFrameSize);
+                accessor.Write(LcdWorkerShared.ColorCommandOffset, colorCommandId);
+                frameEvent.Set();
+            }
+            RefreshStatus();
+            return true;
+        }
+
+        public int ButtonMask()
+        {
+            EnsureWorker();
+            RefreshStatus();
+            return accessor == null ? 0 : accessor.ReadInt32(LcdWorkerShared.ButtonOffset);
         }
 
         public bool IsPressed(LogitechButton button)
@@ -4255,8 +2864,11 @@ namespace LCDControlStudio
                 string status;
                 driver.Initialize("LCDControl Studio", out status);
                 int lastCommand = 0;
+                int lastColorCommand = 0;
                 DateTime lastStatusUpdate = DateTime.MinValue;
+                DateTime lastReinit = DateTime.UtcNow;
                 byte[] frame = new byte[LcdWorkerShared.FrameSize];
+                byte[] colorFrame = new byte[LcdWorkerShared.ColorFrameSize];
                 WaitHandle[] handles = new WaitHandle[] { frameEvent, stopEvent };
                 while (true)
                 {
@@ -4267,23 +2879,46 @@ namespace LCDControlStudio
                         lastStatusUpdate = now;
                     }
 
+                    // Teclado plugado depois do app abrir: tenta inicializar o SDK de novo.
+                    if (!driver.IsInitialized && (now - lastReinit).TotalSeconds >= 3)
+                    {
+                        lastReinit = now;
+                        driver.Initialize("LCDControl Studio", out status);
+                    }
+
                     int signal = WaitHandle.WaitAny(handles, 50);
                     if (signal == 1)
                     {
                         return;
                     }
 
+                    bool changed = false;
                     int command = accessor.ReadInt32(LcdWorkerShared.CommandOffset);
-                    if (command == lastCommand)
+                    if (command != lastCommand && driver.MonoConnected)
                     {
-                        continue;
+                        accessor.ReadArray(LcdWorkerShared.FrameOffset, frame, 0, frame.Length);
+                        if (driver.SetMonoBytes(frame))
+                        {
+                            changed = true;
+                        }
                     }
+                    lastCommand = command;
 
-                    accessor.ReadArray(LcdWorkerShared.FrameOffset, frame, 0, frame.Length);
-                    if (driver.SendMonoBytes(frame))
+                    int colorCommand = accessor.ReadInt32(LcdWorkerShared.ColorCommandOffset);
+                    if (colorCommand != lastColorCommand && driver.ColorConnected)
                     {
-                        lastCommand = command;
+                        accessor.ReadArray(LcdWorkerShared.ColorFrameOffset, colorFrame, 0, colorFrame.Length);
+                        if (driver.SetColorBytes(colorFrame))
+                        {
+                            changed = true;
+                        }
+                    }
+                    lastColorCommand = colorCommand;
+
+                    if (changed && driver.Update())
+                    {
                         accessor.Write(LcdWorkerShared.AckOffset, command);
+                        accessor.Write(LcdWorkerShared.ColorAckOffset, colorCommand);
                     }
                 }
             }
@@ -4296,10 +2931,25 @@ namespace LCDControlStudio
             accessor.Write(LcdWorkerShared.MonoOffset, driver.MonoConnected ? 1 : 0);
             accessor.Write(LcdWorkerShared.ColorOffset, driver.ColorConnected ? 1 : 0);
             int mask = 0;
-            if (driver.IsPressed(LogitechButton.MonoButton0)) mask |= (int)LogitechButton.MonoButton0;
-            if (driver.IsPressed(LogitechButton.MonoButton1)) mask |= (int)LogitechButton.MonoButton1;
-            if (driver.IsPressed(LogitechButton.MonoButton2)) mask |= (int)LogitechButton.MonoButton2;
-            if (driver.IsPressed(LogitechButton.MonoButton3)) mask |= (int)LogitechButton.MonoButton3;
+            if (driver.MonoConnected)
+            {
+                if (driver.IsPressed(LogitechButton.MonoButton0)) mask |= (int)LogitechButton.MonoButton0;
+                if (driver.IsPressed(LogitechButton.MonoButton1)) mask |= (int)LogitechButton.MonoButton1;
+                if (driver.IsPressed(LogitechButton.MonoButton2)) mask |= (int)LogitechButton.MonoButton2;
+                if (driver.IsPressed(LogitechButton.MonoButton3)) mask |= (int)LogitechButton.MonoButton3;
+            }
+            if (driver.ColorConnected)
+            {
+                LogitechButton[] colorButtons =
+                {
+                    LogitechButton.ColorLeft, LogitechButton.ColorRight, LogitechButton.ColorOk,
+                    LogitechButton.ColorCancel, LogitechButton.ColorUp, LogitechButton.ColorDown, LogitechButton.ColorMenu
+                };
+                foreach (LogitechButton button in colorButtons)
+                {
+                    if (driver.IsPressed(button)) mask |= (int)button;
+                }
+            }
             accessor.Write(LcdWorkerShared.ButtonOffset, mask);
         }
     }
@@ -4437,6 +3087,33 @@ namespace LCDControlStudio
             }
         }
 
+        public bool SetMonoBytes(byte[] frame)
+        {
+            if (!initialized || !MonoConnected || frame == null || frame.Length < 160 * 43) return false;
+            if (!Monitor.TryEnter(nativeLock)) return false;
+            try { return Native.MonoSetBackground(frame); }
+            catch { return false; }
+            finally { Monitor.Exit(nativeLock); }
+        }
+
+        public bool SetColorBytes(byte[] frame)
+        {
+            if (!initialized || !ColorConnected || frame == null || frame.Length < LcdWorkerShared.ColorFrameSize) return false;
+            if (!Monitor.TryEnter(nativeLock)) return false;
+            try { return Native.ColorSetBackground(frame); }
+            catch { return false; }
+            finally { Monitor.Exit(nativeLock); }
+        }
+
+        public bool Update()
+        {
+            if (!initialized) return false;
+            if (!Monitor.TryEnter(nativeLock)) return false;
+            try { Native.Update(); return true; }
+            catch { return false; }
+            finally { Monitor.Exit(nativeLock); }
+        }
+
         public void KeepForeground()
         {
             RefreshConnections();
@@ -4477,7 +3154,46 @@ namespace LCDControlStudio
             finally { Monitor.Exit(nativeLock); }
         }
 
+        public static byte[] BitmapToColorBytes(Bitmap bitmap)
+        {
+            int w = LcdWorkerShared.ColorWidth;
+            int h = LcdWorkerShared.ColorHeight;
+            byte[] pixels = new byte[LcdWorkerShared.ColorFrameSize];
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), pixels, y * w * 4, w * 4);
+                }
+            }
+            finally
+            {
+                bitmap.UnlockBits(data);
+            }
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                pixels[i] = 255;
+            }
+            return pixels;
+        }
+
         public static byte[] BitmapToMonoBytes(Bitmap bitmap)
+        {
+            return BitmapToMonoBytes(bitmap, false);
+        }
+
+        public static byte[] BitmapToMonoBytes(Bitmap bitmap, bool invert)
+        {
+            byte[] result = BitmapToMonoBytesRaw(bitmap);
+            if (invert)
+            {
+                for (int i = 0; i < result.Length; i++) result[i] = (byte)(255 - result[i]);
+            }
+            return result;
+        }
+
+        private static byte[] BitmapToMonoBytesRaw(Bitmap bitmap)
         {
             byte[] pixels = new byte[160 * 43];
             Rectangle rect = new Rectangle(0, 0, 160, 43);
@@ -4553,6 +3269,10 @@ namespace LCDControlStudio
             [DllImport("LogitechLcd.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "LogiLcdMonoSetBackground")]
             [return: MarshalAs(UnmanagedType.I1)]
             public static extern bool MonoSetBackground(byte[] monoBitmap);
+
+            [DllImport("LogitechLcd.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "LogiLcdColorSetBackground")]
+            [return: MarshalAs(UnmanagedType.I1)]
+            public static extern bool ColorSetBackground(byte[] colorBitmap);
 
             [DllImport("LogitechLcd.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "LogiLcdSetAsLCDForegroundApp")]
             [return: MarshalAs(UnmanagedType.I1)]
@@ -5523,6 +4243,7 @@ namespace LCDControlStudio
         private Color lastColor = Color.Black;
         private Color lastFlash = Color.Black;
         private float lastKick;
+        public float IdleBrightness = 1f;
 
         public void Reset()
         {
@@ -5545,7 +4266,9 @@ namespace LCDControlStudio
 
             if (idle)
             {
-                return Fade(Scale(baseColor, 0.04 + ((Math.Sin(t * 0.9) + 1.0) * 0.035)), 0.08f);
+                // Sem som: a cor base fica acesa de verdade (antes ia para 4-11% e o branco parecia apagado).
+                double breathe = 0.94 + 0.06 * Math.Sin(t * 0.9);
+                return Fade(Scale(baseColor, IdleBrightness * breathe), 0.06f);
             }
 
             if (mode == "Off") return Fade(Color.Black, 0.45f);
@@ -5863,6 +4586,55 @@ namespace LCDControlStudio
         public float Bass { get { return bass; } }
         public float Mid { get { return mid; } }
         public float Treble { get { return treble; } }
+        public bool IsCapturing { get { return capturing; } }
+
+        // ---- Espectro real (FFT) e forma de onda ----
+        public const int SpectrumBands = 64;
+        private const int FftSize = 2048;
+        private const int WaveSize = 512;
+        private readonly object spectrumLock = new object();
+        private readonly float[] ring = new float[FftSize];
+        private int ringPos;
+        private readonly float[] bandLevels = new float[SpectrumBands];
+        private readonly float[] waveform = new float[WaveSize];
+        private readonly double[] fftRe = new double[FftSize];
+        private readonly double[] fftIm = new double[FftSize];
+        private readonly double[] hann = BuildHann(FftSize);
+        private double autoGainDb = -20;
+        private int sampleRate = 48000;
+        private DateTime lastFft = DateTime.MinValue;
+        private volatile bool capturing;
+        private volatile bool disposed;
+
+        /// <summary>Copia os niveis das bandas (0..1, escala log de 40 Hz a 16 kHz).</summary>
+        public void CopySpectrum(float[] target)
+        {
+            lock (spectrumLock)
+            {
+                int n = Math.Min(target.Length, bandLevels.Length);
+                if (target.Length == bandLevels.Length)
+                {
+                    Array.Copy(bandLevels, target, n);
+                    return;
+                }
+                for (int i = 0; i < target.Length; i++)
+                {
+                    target[i] = bandLevels[Math.Min(bandLevels.Length - 1, (i * bandLevels.Length) / Math.Max(1, target.Length))];
+                }
+            }
+        }
+
+        /// <summary>Copia as ultimas amostras (-1..1) para o osciloscopio.</summary>
+        public void CopyWaveform(float[] target)
+        {
+            lock (spectrumLock)
+            {
+                for (int i = 0; i < target.Length; i++)
+                {
+                    target[i] = waveform[(i * WaveSize) / Math.Max(1, target.Length)];
+                }
+            }
+        }
 
         public void Initialize()
         {
@@ -5872,11 +4644,40 @@ namespace LCDControlStudio
             }
 
             running = true;
-            captureThread = new Thread(CaptureLoop);
+            captureThread = new Thread(CaptureSupervisor);
             captureThread.IsBackground = true;
             captureThread.Name = "LCD WASAPI Loopback";
             captureThread.SetApartmentState(ApartmentState.MTA);
             captureThread.Start();
+        }
+
+        // Reinicia a captura sozinho quando o dispositivo padrao muda ou o audio cai.
+        private void CaptureSupervisor()
+        {
+            while (!disposed)
+            {
+                running = true;
+                CaptureLoop();
+                capturing = false;
+                if (disposed) break;
+                for (int i = 0; i < 20 && !disposed; i++) Thread.Sleep(100);
+            }
+        }
+
+        private static string DefaultDeviceId(IMMDeviceEnumerator enumerator)
+        {
+            try
+            {
+                IMMDevice device;
+                if (enumerator.GetDefaultAudioEndpoint(0, 1, out device) != 0 || device == null) return "";
+                string id;
+                if (device.GetId(out id) != 0) return "";
+                return id ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private void CaptureLoop()
@@ -5894,6 +4695,8 @@ namespace LCDControlStudio
                     running = false;
                     return;
                 }
+                string deviceId = DefaultDeviceId(enumerator);
+                DateTime lastDeviceCheck = DateTime.UtcNow;
 
                 Guid audioClientId = typeof(IAudioClient).GUID;
                 object audioClientObject;
@@ -5928,10 +4731,22 @@ namespace LCDControlStudio
                 }
 
                 captureClient = (IAudioCaptureClient)captureObject;
+                sampleRate = (int)Math.Max(8000, format.SamplesPerSec);
                 audioClient.Start();
+                capturing = true;
 
-                while (running)
+                while (running && !disposed)
                 {
+                    if ((DateTime.UtcNow - lastDeviceCheck).TotalSeconds >= 2)
+                    {
+                        lastDeviceCheck = DateTime.UtcNow;
+                        string currentId = DefaultDeviceId(enumerator);
+                        if (currentId.Length > 0 && !string.Equals(currentId, deviceId, StringComparison.Ordinal))
+                        {
+                            break; // dispositivo padrao mudou: o supervisor reabre a captura
+                        }
+                    }
+
                     uint packetSize;
                     if (captureClient.GetNextPacketSize(out packetSize) != 0)
                     {
@@ -6056,6 +4871,127 @@ namespace LCDControlStudio
             rightPeak = Smooth(rightPeak, Math.Min(1, right));
             peak = Math.Max(leftPeak, rightPeak);
             UpdateBands(monoBuffer, bandCount, (int)format.SamplesPerSec);
+            PushSamples(data, frameCount, channels, format.BitsPerSample == 32);
+        }
+
+        private void PushSamples(IntPtr data, int frameCount, int channels, bool isFloat)
+        {
+            lock (spectrumLock)
+            {
+                for (int frame = 0; frame < frameCount; frame++)
+                {
+                    int offset = frame * channels;
+                    float l = isFloat ? floatBuffer[offset] : shortBuffer[offset] / 32768f;
+                    float r = channels > 1 ? (isFloat ? floatBuffer[offset + 1] : shortBuffer[offset + 1] / 32768f) : l;
+                    ring[ringPos] = (l + r) * 0.5f;
+                    ringPos = (ringPos + 1) % FftSize;
+                }
+                for (int i = 0; i < WaveSize; i++)
+                {
+                    waveform[i] = ring[(ringPos - WaveSize + i + FftSize) % FftSize];
+                }
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - lastFft).TotalMilliseconds >= 16)
+            {
+                lastFft = now;
+                ComputeSpectrum();
+            }
+        }
+
+        private static double[] BuildHann(int n)
+        {
+            double[] w = new double[n];
+            for (int i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (n - 1));
+            return w;
+        }
+
+        private void ComputeSpectrum()
+        {
+            lock (spectrumLock)
+            {
+                for (int i = 0; i < FftSize; i++)
+                {
+                    fftRe[i] = ring[(ringPos + i) % FftSize] * hann[i];
+                    fftIm[i] = 0;
+                }
+            }
+
+            Fft(fftRe, fftIm);
+
+            double binHz = sampleRate / (double)FftSize;
+            double minHz = 40, maxHz = Math.Min(16000, sampleRate / 2.0 - binHz);
+            float[] levels = new float[SpectrumBands];
+            double loudest = -120;
+            for (int b = 0; b < SpectrumBands; b++)
+            {
+                double f0 = minHz * Math.Pow(maxHz / minHz, b / (double)SpectrumBands);
+                double f1 = minHz * Math.Pow(maxHz / minHz, (b + 1) / (double)SpectrumBands);
+                int i0 = Math.Max(1, (int)Math.Floor(f0 / binHz));
+                int i1 = Math.Max(i0, (int)Math.Ceiling(f1 / binHz));
+                double power = 0;
+                for (int k = i0; k <= i1 && k < FftSize / 2; k++)
+                {
+                    double p = fftRe[k] * fftRe[k] + fftIm[k] * fftIm[k];
+                    if (p > power) power = p;
+                }
+                // compensa a queda natural das altas frequencias (+3 dB/oitava)
+                double tilt = 3.0 * Math.Log(Math.Max(1, (f0 + f1) * 0.5) / 100.0, 2);
+                double db = 10 * Math.Log10(power + 1e-12) + tilt;
+                if (db > loudest) loudest = db;
+                levels[b] = (float)db;
+            }
+
+            // ganho automatico: o pico recente vira o topo da tela
+            autoGainDb = loudest > autoGainDb ? autoGainDb * 0.6 + loudest * 0.4 : autoGainDb * 0.995 + loudest * 0.005;
+            double top = Math.Max(autoGainDb, 0);
+            const double range = 54;
+            bool silent = peak < 0.003f;
+            lock (spectrumLock)
+            {
+                for (int b = 0; b < SpectrumBands; b++)
+                {
+                    float v = silent ? 0 : (float)Math.Max(0, Math.Min(1, (levels[b] - (top - range)) / range));
+                    bandLevels[b] = v;
+                }
+            }
+        }
+
+        private static void Fft(double[] re, double[] im)
+        {
+            int n = re.Length;
+            for (int i = 1, j = 0; i < n; i++)
+            {
+                int bit = n >> 1;
+                for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+                j ^= bit;
+                if (i < j)
+                {
+                    double t = re[i]; re[i] = re[j]; re[j] = t;
+                    t = im[i]; im[i] = im[j]; im[j] = t;
+                }
+            }
+            for (int len = 2; len <= n; len <<= 1)
+            {
+                double ang = -2 * Math.PI / len;
+                double wr = Math.Cos(ang), wi = Math.Sin(ang);
+                for (int i = 0; i < n; i += len)
+                {
+                    double cr = 1, ci = 0;
+                    for (int k = 0; k < len / 2; k++)
+                    {
+                        int a = i + k, b = i + k + len / 2;
+                        double xr = re[b] * cr - im[b] * ci;
+                        double xi = re[b] * ci + im[b] * cr;
+                        re[b] = re[a] - xr; im[b] = im[a] - xi;
+                        re[a] += xr; im[a] += xi;
+                        double ncr = cr * wr - ci * wi;
+                        ci = cr * wi + ci * wr;
+                        cr = ncr;
+                    }
+                }
+            }
         }
 
         private void UpdateBands(float[] samples, int count, int sampleRate)
@@ -6132,10 +5068,16 @@ namespace LCDControlStudio
             bass *= 0.90f;
             mid *= 0.90f;
             treble *= 0.90f;
+            lock (spectrumLock)
+            {
+                for (int i = 0; i < bandLevels.Length; i++) bandLevels[i] *= 0.85f;
+                for (int i = 0; i < waveform.Length; i++) waveform[i] *= 0.85f;
+            }
         }
 
         public void Dispose()
         {
+            disposed = true;
             running = false;
             if (captureThread != null && captureThread.IsAlive)
             {
@@ -6167,6 +5109,10 @@ namespace LCDControlStudio
     {
         [PreserveSig]
         int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        [PreserveSig]
+        int OpenPropertyStore(int stgmAccess, out IntPtr properties);
+        [PreserveSig]
+        int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
     }
 
     [StructLayout(LayoutKind.Sequential)]

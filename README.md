@@ -1,173 +1,62 @@
-LCDStudio audio visualizer
-LcdStudio
+# LCDControl Studio
 
-# LCDControl Studio - g510/g510s/g19/g15
+Editor de telas para o LCD dos teclados Logitech **G510, G510s, G15 e G19**, no estilo do LCDSirReal / LCDStudio.
+Relógios, CPU, GPU, RAM, rede, música tocando, visualizers de áudio, GIFs e notificações do Windows, tudo editável.
 
-LCDControl Studio e um app portable para criar, editar e enviar telas personalizadas para os LCDs dos teclados Logitech G510, G510s, G19 e G15. A ideia e funcionar como um LCDStudio moderno: com paginas prontas, editor livre, visualizer de audio, widgets de sistema, imagens/GIFs, notificacoes do Windows e layouts totalmente editaveis.
+*Screen editor for the LCD on Logitech G510, G510s, G15 and G19 keyboards. The app is available in Portuguese and English (Settings → Idioma / Language).*
 
-## Palavras-chave
+## Download
 
-LCDStudio audio visualizer, LcdStudio, Logitech LCD, Logitech G510, Logitech G510s, Logitech G19, Logitech G15, g510 audio visualizer, g510 audio vizualizer, g510 script, g510 LCD, g510 tela, g510s LCD, g19 tela, g19 LCD, g15 LCD, Logitech keyboard display, teclado Logitech LCD, LCD keyboard visualizer, Windows audio visualizer, WASAPI loopback, MSI Afterburner FPS, RTSS FPS, CPU temperature LCD, GPU temperature LCD, Logitech LCD app, LCDControl Studio, LcdSirReal style, LCD SirReal, pixel GIF LCD, custom LCD layout.
+Baixe o `.zip` na página de [Releases](../../releases), extraia numa pasta e abra `LCDControlStudio.exe`.
+É portable: as configurações ficam em `settings_v3.txt`, ao lado do executável.
 
-## Como abrir
+Precisa do **Logitech Gaming Software** aberto (é ele que liga o LCD).
+Para FPS, clocks, ventoinhas e temperaturas, deixe o **MSI Afterburner** aberto.
 
-Abra pelo atalho:
+## Os 4 botões do teclado
 
-`Abrir LCD Control Studio.lnk`
+Cada botão abre um grupo de páginas. Apertando de novo, passa para a próxima página do grupo.
 
-Ou diretamente pelo executavel:
+| Botão | Tema | Páginas |
+|---|---|---|
+| 1 | Sistema | Dashboard 1-3, Info 1-3 |
+| 2 | Hardware e rede | System 1-3, Rede 1-3 |
+| 3 | Som | Meters, Player, Visual 1-7 (fogo, oceano, plasma, chuva digital, montanhas, fogos de artifício) |
+| 4 | Custom e integrações | Custom 1-5 com GIFs |
 
-`LCDControlStudio.exe`
-
-Mantenha todos os arquivos da pasta juntos. Esta versao e portable e salva as configuracoes ao lado do executavel.
-
-## O que vem nesta versao
-
-- App portable com `settings_v3.txt`, `DefaultProfile.txt`, `Assets` e executavel na mesma pasta.
-- Layouts padrao inspirados no LCDSirReal.
-- Dashboard principal, dashboards alternativas, paginas System, Player, Meters e paginas Custom.
-- Editor livre para mover, apagar, adicionar, redimensionar e reorganizar camadas.
-- Todas as paginas podem ser editadas, inclusive as padrao.
-- Itens padrao podem ser removidos ou reposicionados.
-- Suporte a texto, data, hora, FPS, CPU, GPU, RAM, rede, Bluetooth, audio, imagens/GIFs e formas.
-- Camadas: enviar para frente, enviar para tras, subir e descer camada.
-- Fonte configuravel por widget.
-- Tamanho fino da fonte por widget.
-- Rotacao de itens.
-- Retangulos, quadrados e circulos.
-- Importacao de imagem/GIF para layouts.
-- Assets copiados para a pasta principal para facilitar transporte.
-
-## Audio visualizer
-
-O audio visualizer usa WASAPI loopback do Windows com o dispositivo de audio padrao. Ele conecta automaticamente ao audio que esta tocando no computador.
-
-Modos adicionados:
-
-- Barras digitais.
-- VU digital stereo L/R.
-- VU analogico duplo.
-- XP oscilloscope.
-- XP visualizer.
-- XP stereo bars.
-- Speaker visualizer.
-- Barras finas estilo LCDSirReal.
-- Barras densas, hairline, twin line, pulse train, needle, tight blocks e mirror dense.
-
-As paginas com GIF e visualizer foram otimizadas para reduzir CPU, mantendo animacao fluida.
-
-## Sistema e sensores
-
-Widgets disponiveis:
-
-- CPU em texto.
-- CPU em porcentagem.
-- CPU em barra.
-- CPU cores.
-- CPU temperature.
-- GPU em texto.
-- GPU em porcentagem.
-- GPU em barra.
-- GPU temperature.
-- RAM texto, porcentagem e barra.
-- FPS real via MSI Afterburner/RTSS quando disponivel.
-- Rede em estado.
-- Net in barra com movimento.
-- Bluetooth com estados OFF, ON e CONNECTED.
-
-Temperatura e FPS:
-
-- FPS usa MSI Afterburner/RTSS quando possivel.
-- Temperatura tenta primeiro MSI Afterburner/RTSS.
-- Se nao existir sensor real, o app mostra `N/A` em vez de inventar valor.
-- Para FPS real em jogos, mantenha MSI Afterburner e RTSS abertos.
-
-## Notificacoes do Windows
-
-O app possui ponte de notificacoes do Windows para o LCD. Quando uma notificacao real aparece no desktop, o LCD mostra uma tela temporaria por alguns segundos e depois volta para a pagina anterior.
-
-Tambem foram adicionados filtros para evitar notificacoes falsas de:
-
-- Discord Overlay.
-- Steam Overlay.
-- NVIDIA Overlay.
-- RTSS/RivaTuner Overlay.
-- Xbox Game Bar.
-- Notificacoes do proprio LCDControl Studio.
-
-## Teclados suportados
-
-Compatibilidade planejada:
-
-- Logitech G510.
-- Logitech G510s.
-- Logitech G19.
-- Logitech G15.
-
-O app usa a SDK/DLL da Logitech quando disponivel e trabalha com processo auxiliar para proteger o app caso a DLL da Logitech trave ao abrir jogos.
-
-Se aparecerem dois processos `LCDControlStudio.exe` no Gerenciador de Tarefas, isso e normal:
-
-- Um e o app principal.
-- O outro e o worker que conversa com a Logitech LCD SDK.
+Cada grupo aceita quantas páginas você quiser: **+ Nova página** cria uma página, e o botão direito numa página renomeia, duplica, move ou exclui.
+No G19, as setas trocam de página e ▲ ▼ OK Cancelar fazem as ações dos botões 1 a 4.
 
 ## Editor
 
-O editor permite:
+- Clique num item da lista para colocar na tela, ou arraste até a prévia.
+- Clique num item da prévia para editar. A galeria mostra todos os visuais daquele item, ao vivo.
+- Arraste para mover e puxe o quadradinho do canto para redimensionar.
+- Botão direito: duplicar, copiar, colar, trazer para frente, enviar para trás, excluir.
+- Atalhos: setas, Shift+setas, Ctrl+setas, Delete, Ctrl+D, Ctrl+C, Ctrl+V, Ctrl+Z, PageUp/PageDown.
+- **Modelos prontos**: layouts completos aplicados com um clique. Dá para exportar e importar páginas (`.lcdpage`).
+- **Alternar páginas** (barra de cima): troca sozinha entre as páginas do botão atual.
 
-- Selecionar qualquer pagina.
-- Arrastar itens para o LCD.
-- Clicar em itens existentes.
-- Mover com mouse.
-- Alterar X, Y, largura e altura.
-- Remover qualquer item.
-- Editar texto do widget Texto.
-- Trocar fonte.
-- Ajustar tamanho da fonte com precisao.
-- Trocar estilo de barra.
-- Girar item.
-- Importar imagem/GIF.
-- Alterar ordem de camadas.
-- Limpar uma pagina inteira e criar outra do zero.
-- Salvar como perfil padrao do usuario.
-- Restaurar defaults.
+O que dá para colocar na tela:
 
-## Botoes do LCD
+- **Hora e data**: relógio grande, relógio de ponteiros, data, dia da semana, tempo ligado, música tocando (Spotify, YouTube Music, YouTube...).
+- **Sistema e PC**: CPU, GPU, RAM, disco, temperaturas, clocks, VRAM, ventoinha, consumo, frametime, FPS, processos, bateria, IP, qualquer sensor do Afterburner.
+- **Áudio**: espectro (16 estilos), onda, VU de ponteiro, VU de barras, graves/médios/agudos, fogo, oceano, plasma, chuva digital, montanhas, fogos de artifício, partículas.
+- **Barras**: 36 estilos (LED, cápsula, régua, termômetro, bateria, deslizante, com pico, valor dentro...).
+- **Formas e ícones**: molduras, molduras com título, linhas, círculos, setas, ícones pixel, imagens e GIFs.
+- **Fontes pixel**: 5x7, mini 3x5, negrito, largo, alto, itálico, vazado, em grade, dígitos de relógio.
 
-Os botoes do LCD podem alternar grupos de paginas:
+## Outros recursos
 
-- Dashboard.
-- System.
-- Meters.
-- Custom.
+- Notificações do Windows aparecem no LCD (o texto longo rola devagar para dar tempo de ler).
+- LED do teclado reagindo à música, com vários efeitos.
+- Temas de cores (aparecem no G19; no G510 valem para a prévia).
+- 60 quadros por segundo no LCD.
 
-Cada grupo alterna apenas suas proprias paginas, evitando misturar paginas de um botao com outro.
+## Compilar
 
-## Arquivos importantes
+Basta rodar `build.bat`. Usa o compilador C# que já vem no Windows (.NET Framework 4), sem instalar nada.
 
-- `LCDControlStudio.exe`: executavel principal.
-- `Abrir LCD Control Studio.lnk`: atalho para abrir facilmente.
-- `settings_v3.txt`: perfil atual salvo.
-- `DefaultProfile.txt`: perfil padrao inicial.
-- `Assets`: imagens e GIFs usados nos layouts.
-- `lcd.ico`: icone do app.
-- `src/Program.cs`: codigo fonte principal.
-- `build.bat`: recompila o app.
+## Palavras-chave
 
-## Portable
-
-Para levar para outro computador:
-
-1. Copie a pasta inteira.
-2. Mantenha `LCDControlStudio.exe`, `settings_v3.txt`, `DefaultProfile.txt` e `Assets` juntos.
-3. Abra pelo atalho ou pelo executavel.
-4. Instale/abra Logitech Gaming Software ou Logitech LCD SDK quando necessario.
-5. Para FPS real em jogos, use MSI Afterburner/RTSS.
-
-## Observacoes
-
-- O app nao inventa dados: se FPS, temperatura ou algum sensor nao estiver disponivel no computador, aparece `N/A`.
-- O audio visualizer depende do dispositivo de audio padrao do Windows.
-- Algumas leituras de temperatura dependem do driver, placa-mae, GPU e MSI Afterburner.
-- As paginas e layouts salvos sao carregados automaticamente na proxima abertura.
-
+LCDStudio, LcdStudio, LCDSirReal, Logitech LCD, Logitech G510, G510s, G19, G15, g510 audio visualizer, g510 LCD, teclado Logitech LCD, MSI Afterburner FPS, RTSS, CPU temperature LCD, pixel GIF LCD, custom LCD layout.

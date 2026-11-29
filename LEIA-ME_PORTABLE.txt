@@ -1,29 +1,26 @@
-﻿LCDControl Studio - g510/g510s/g19/g15 - VERSAO FINAL
+﻿LCDControl Studio - G510 / G510s / G15 / G19
+=============================================
 
-Abra pelo atalho "Abrir LCD Control Studio.lnk" ou diretamente pelo "LCDControlStudio.exe".
+Como abrir
+----------
+Abra o LCDControlStudio.exe (ou o atalho "Abrir LCD Control Studio").
+Mantenha todos os arquivos desta pasta juntos.
 
-Esta versao e portable:
-- O perfil editado fica salvo no arquivo "settings_v3.txt" ao lado do executavel.
-- Se existir um perfil antigo no Windows, o app importa esse perfil na primeira abertura.
-- Se nao existir perfil salvo, o app usa "DefaultProfile.txt" como layout inicial.
-- A pasta "Assets" contem os GIFs e imagens usados nos layouts.
-- Os widgets de FPS usam MSI Afterburner/RTSS.
-- Os widgets de temperatura tentam primeiro os sensores do MSI Afterburner/RTSS e, se nao houver leitura, usam um probe isolado do Windows com timeout. Se o Windows/driver nao expuser temperatura, aparece N/A sem travar o app.
-- A leitura WMI de temperatura foi desativada nesta versao para evitar travamentos ao abrir jogos.
-- Esta versao usa um processo auxiliar para enviar dados ao LCD. Se aparecerem dois "LCDControlStudio.exe" no Gerenciador de Tarefas, isso e normal: um e o app, o outro protege o app caso a DLL da Logitech trave ao abrir jogos.
-- Discord Overlay, Steam Overlay, NVIDIA Overlay, RTSS Overlay e Xbox Game Bar sao ignorados pela ponte de notificacoes para evitar travamento ao abrir jogos.
+O que precisa
+-------------
+- Logitech Gaming Software aberto (é ele que liga o LCD).
+- MSI Afterburner aberto, se quiser FPS, clocks, ventoinha e temperaturas.
 
-Para levar para outro computador, mantenha todos os arquivos desta pasta juntos.
+Arquivos
+--------
+- settings_v3.txt     suas páginas e configurações (salvas sozinhas)
+- DefaultProfile.txt  perfil usado na primeira vez
+- Assets              imagens e GIFs
+- build.bat           recompila o app a partir da pasta src
 
-
-ABA LED
--------
-A aba LED integra o audio visualizer do teclado no mesmo app. Para controlar a iluminacao RGB, o Logitech Gaming Software precisa ter o LogitechLed.dll em:
-C:\Program Files\Logitech Gaming Software\SDK\LED\x64\LogitechLed.dll
-
-Na aba Buttons, os botoes LCD podem ser configurados como LED Toggle, LED Next Mode ou LED Next Color. As G-keys nao sao expostas pelo Logitech LED SDK, entao o controle direto foi feito pelos botoes do LCD quando disponiveis.
-
-
-LED v2
-------
-A aba LED agora tem Sensibilidade, Suavizacao, Ganho dos Graves, Ganho dos Medios, Ganho dos Agudos e Tempo para Idle. Os modos usam bandas reais de audio capturadas por WASAPI: graves, medios e agudos. Como o teclado aceita uma cor inteira por vez, cada modo combina cor, brilho e transicoes de forma diferente para representar as bandas musicais em uma unica cor harmonica.
+Observações
+-----------
+- Aparecem dois LCDControlStudio.exe no Gerenciador de Tarefas: um é o app, o outro conversa com o LCD.
+  Assim, se o driver da Logitech travar durante um jogo, o app continua funcionando.
+- O idioma (Português / English) fica em Configurações.
+- Se um sensor não existir no seu PC, aparece "--" ou "N/A".
