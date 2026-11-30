@@ -15,8 +15,21 @@ Arquivos
 --------
 - settings_v3.txt     suas páginas e configurações (salvas sozinhas)
 - DefaultProfile.txt  perfil usado na primeira vez
+- arx-perfil.json     páginas do Arx Control (criado na primeira vez)
 - Assets              imagens e GIFs
 - build.bat           recompila o app a partir da pasta src
+
+Arx Control (iPad / Android)
+----------------------------
+- Botão "Arx Control (iPad / celular)" na barra de cima abre o editor das telas do celular/tablet.
+- Precisa do Logitech Gaming Software aberto (o G HUB não tem Arx) e do app Arx Control
+  no aparelho, na mesma rede Wi-Fi. No Arx, abra o applet "LCDControl Studio".
+- As cores acompanham o LED do teclado (dá para desligar nas Configurações do Arx).
+
+G19: tela inteira
+-----------------
+- Configurações > Tela do G19 > "Tela inteira (editável)": edita os 320x240 inteiros.
+- "Copiar esta página do G510 para a tela do G19" começa com os itens do G510.
 
 Observações
 -----------
