@@ -239,6 +239,7 @@ namespace LCDControlStudio
             Lang.TranslateTree(this);
             LoadDefaultDashboardLayout();
             LoadSettings();
+            EnsureAllG19Layouts();   // toda página tem a sua tela completa do G19
             InitializeServices();
 
             SystemExtras.HighResolutionTimer(true);

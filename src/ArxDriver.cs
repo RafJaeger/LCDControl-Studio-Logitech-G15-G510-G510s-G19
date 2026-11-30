@@ -133,6 +133,12 @@ namespace LCDControlStudio
             wake.Set();
         }
 
+        /// <summary>Esquece que um canal já foi enviado, para o próximo Send mandar de novo mesmo sem mudança.</summary>
+        public void Forget(string id)
+        {
+            lock (channelLock) sent.Remove(id);
+        }
+
         /// <summary>Manda a página de novo (ex.: depois de mudar o layout do HTML).</summary>
         public void ResendPage()
         {
@@ -188,7 +194,7 @@ namespace LCDControlStudio
                     {
                         bool ok;
                         lock (nativeLock) ok = Native.SetTagContentById(item.Key, item.Value);
-                        if (!ok || item.Key == "l") Trace("enviado " + item.Key + " (" + item.Value.Length + " caracteres): " + (ok ? "ok" : "FALHOU"));
+                        if (!ok) Trace("enviado " + item.Key + " (" + item.Value.Length + " caracteres): " + (ok ? "ok" : "FALHOU"));
                         if (ok) { lock (channelLock) sent[item.Key] = item.Value; }
                         else Trace("falha ao atualizar " + item.Key + " (" + SafeLastError() + ")");
                     }

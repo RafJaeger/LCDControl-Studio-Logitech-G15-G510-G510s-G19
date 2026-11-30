@@ -25,12 +25,13 @@ Arx Control (iPad / Android)
 - Precisa do Logitech Gaming Software aberto (o G HUB não tem Arx) e do app Arx Control
   no aparelho, na mesma rede Wi-Fi. No Arx, abra o applet "LCDControl Studio".
 - As cores acompanham o LED do teclado (dá para desligar nas Configurações do Arx).
+- Configurações do Arx > Tipo de aparelho: Automático, Tablet ou Celular.
 
 G19: tela inteira
 -----------------
 - Clique em "G19 (colorido)" na prévia: a tela inteira (320x240) fica editável.
-- Na primeira vez, os itens do G510 da página são copiados para o G19 como ponto de partida.
-- "Copiar esta página do G510 para a tela do G19" (Configurações) recomeça a partir do G510.
+- Toda página já vem com uma tela completa para o G19 (topo com hora e data, a página e um painel embaixo).
+- "Refazer a tela do G19 a partir do G510" (Configurações) monta de novo a partir do G510.
 
 Observações
 -----------

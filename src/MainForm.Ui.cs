@@ -638,7 +638,7 @@ namespace LCDControlStudio
             g19ModeBox.SelectedIndex = 0;
             g19ModeBox.SelectedIndexChanged += delegate { g19Mode = Math.Max(0, g19ModeBox.SelectedIndex); ForcePreview(); MarkProfileDirty(); };
             Field(s, "Tela do G19", Combo(g19ModeBox));
-            var copyG19 = MakeButton(Lang.T("Copiar esta página do G510 para a tela do G19"), false);
+            var copyG19 = MakeButton(Lang.T("Refazer a tela do G19 a partir do G510"), false);
             copyG19.Width = 300;
             copyG19.Click += delegate { CopyPageToG19(); };
             Add(s, copyG19);

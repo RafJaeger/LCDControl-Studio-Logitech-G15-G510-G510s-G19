@@ -732,6 +732,13 @@ namespace LCDControlStudio
         {
             if (!fromPreview && arx.Log != null && id != null && id.StartsWith("bench")) { arx.Log("MEDIDA " + id); return; }
             if (!fromPreview && arx.Log != null) arx.Log("TOQUE " + id);
+            if (!fromPreview && id == "ready")
+            {
+                // a página do aparelho acabou de carregar: manda tudo de novo agora
+                arx.Forget("l"); arx.Forget("d"); arx.Forget("art");
+                layoutDirty = true; resyncArt = true; lastData = DateTime.MinValue;
+                return;
+            }
             if (string.IsNullOrEmpty(id) || id[0] != 'a' || id.Length < 2 || !char.IsDigit(id[1])) return;
             string[] parts = id.Substring(1).Split('_');
             int tileId;
@@ -790,6 +797,11 @@ namespace LCDControlStudio
         }
 
         private bool firstTick = true;
+        // Quando o Arx do aparelho é fechado e aberto de novo, a página recarrega e às vezes perde
+        // o layout enviado antes dela terminar de carregar. Reenviar de tempos em tempos resolve
+        // (a página ignora se o conteúdo for o mesmo).
+        private string lastLayoutB64;
+        private DateTime lastLayoutRefresh = DateTime.MinValue, lastArtRefresh = DateTime.MinValue;
         private DateTime lastBenchCheck = DateTime.MinValue;
         private volatile int arxConnecting;
         private volatile string arxStatusText;
@@ -837,7 +849,8 @@ namespace LCDControlStudio
             {
                 layoutDirty = false;
                 string json = LayoutJson();
-                arx.Send("l", B64(json));
+                lastLayoutB64 = B64(json);
+                arx.Send("l", lastLayoutB64);
                 if (previewReady)
                 {
                     try
@@ -849,6 +862,19 @@ namespace LCDControlStudio
                     }
                     catch { }
                 }
+            }
+
+            if (arx.DeviceConnected && lastLayoutB64 != null && (now - lastLayoutRefresh).TotalSeconds >= 4)
+            {
+                lastLayoutRefresh = now;
+                arx.Forget("l");
+                arx.Send("l", lastLayoutB64);
+            }
+            if (arx.DeviceConnected && (now - lastArtRefresh).TotalSeconds >= 9)
+            {
+                lastArtRefresh = now;
+                string artNow = metrics.ArtUri;
+                if (!string.IsNullOrEmpty(artNow)) { arx.Forget("art"); arx.Send("art", artNow); }
             }
 
             if ((now - lastData).TotalMilliseconds >= profile.settings.dataMs)
@@ -955,6 +981,10 @@ namespace LCDControlStudio
                 f.Controls.Add(new Label { Text = "Se o iPad ou o celular ficar lento, diminua os quadros do visualizador.", Width = 410, Height = 32, ForeColor = ArxUi.Muted, Font = new Font("Segoe UI", 8.5f) });
 
                 Label h3 = Header("RELÓGIO E IDIOMA"); h3.Margin = new Padding(0, 8, 0, 4); f.Controls.Add(h3);
+                ComboBox devBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 }; StyleCombo(devBox);
+                devBox.Items.AddRange(new object[] { "Automático (pelo tamanho da tela)", "Tablet", "Celular" });
+                devBox.SelectedIndex = s.device == "tablet" ? 1 : (s.device == "phone" ? 2 : 0);
+                f.Controls.Add(LabeledRow("Tipo de aparelho", devBox));
                 CheckBox kbColor = new CheckBox { Text = "Cores acompanham a cor do teclado (LED)", Checked = s.followKeyboard, AutoSize = true };
                 f.Controls.Add(kbColor);
                 CheckBox c24 = new CheckBox { Text = "Relógio de 24 horas", Checked = s.clock24, AutoSize = true };
@@ -969,6 +999,7 @@ namespace LCDControlStudio
                     s.accent = accent; s.background = bg; s.tileColor = tile;
                     s.dataMs = (int)dataMs.Value; s.spectrumFps = (int)specFps.Value;
                     s.followKeyboard = kbColor.Checked;
+                    s.device = devBox.SelectedIndex == 1 ? "tablet" : (devBox.SelectedIndex == 2 ? "phone" : "auto");
                     s.clock24 = c24.Checked; s.showSeconds = csec.Checked; s.language = lang.SelectedIndex == 1 ? "en" : "pt";
                     metrics.IntervalMs = s.dataMs;
                     Changed();

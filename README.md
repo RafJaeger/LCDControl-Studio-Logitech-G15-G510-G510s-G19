@@ -72,12 +72,13 @@ Funciona pelo **Logitech Gaming Software** (o G HUB não tem Arx): deixe o LGS a
 - Itens: relógio, medidores (anel, ponteiro, barra, LED, número), gráficos, lista de sensores, núcleos, rede, FPS, música tocando com capa do álbum, toca-discos, VU, volume, atalhos e texto.
 - Visualizadores: barras, barras XP, LED, espelho, picos, osciloscópio (onda real do áudio), círculo, túnel, redemoinho, pontos, cidade, oceano, plasma, montanhas e partículas.
 - Atalhos: tocar/pausar, próxima, volume, abrir programa ou site, teclas de atalho, digitar texto.
-- Com o aparelho em pé, a página se reorganiza sozinha.
+- Com o aparelho em pé, a página se reorganiza sozinha. Em **Configurações do Arx → Tipo de aparelho** dá para escolher Automático, Tablet ou Celular (no celular a barra fica compacta e a página rola).
 - As páginas ficam em `arx-perfil.json`, ao lado do programa.
 
 ## G19: tela inteira
 
-Clique em **G19 (colorido)** na prévia: a tela inteira do G19 (320x240) fica editável. Na primeira vez, os itens do G510 daquela página são copiados para o G19 como ponto de partida.
+Toda página já vem com uma tela completa para o G19 (barra de topo com hora e data, a página no meio e um painel embaixo: CPU/GPU/RAM, rede e gráficos ou espectro, conforme o botão; visuais de fundo ocupam a tela toda).
+Clique em **G19 (colorido)** na prévia para editar os 320x240 inteiros.
 Os itens do G19 são próprios dele e não aparecem no G510. O modo fica em **Configurações → Tela do G19 → Tela inteira (editável)**, e o botão **Copiar esta página do G510 para a tela do G19** recomeça a tela do G19 a partir do G510.
 
 ## Compilar

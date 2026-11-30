@@ -28,6 +28,18 @@ body.low .lbl,body.low .center,body.low div{text-shadow:none !important;}
 #pulse{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:0;opacity:0;-webkit-transform:translateZ(0);transform:translateZ(0);}
 .rx{-webkit-transform-origin:50% 50%;transform-origin:50% 50%;}
 .tile{-webkit-transition:border-color .25s ease-out;transition:border-color .25s ease-out;}
+body.sm #top{height:46px;}
+body.sm #tabs{left:6px;top:6px;bottom:6px;right:92px;}
+body.sm .tab{line-height:32px;padding:0 10px 0 5px;margin-right:5px;font-size:12px;}
+body.sm .tab b{width:22px;height:22px;line-height:22px;font-size:11px;margin-top:5px;margin-right:6px;}
+body.sm #nav{right:6px;top:6px;bottom:6px;width:84px;}
+body.sm .nb{width:38px;line-height:32px;font-size:20px;margin-left:4px;}
+body.sm #stage{top:48px;bottom:14px;}
+body.sm #dots{bottom:2px;}
+body.xs .tab .tn{display:none;}
+body.xs .tab{padding:0 4px;}
+body.xs .tab b{margin-right:0;}
+#stage.scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;}
 #fps{position:absolute;right:6px;bottom:2px;font:11px monospace;color:#7f8;z-index:9;pointer-events:none;}
 .lbl{position:absolute;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;z-index:2;}
 .center{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;}
@@ -84,7 +96,28 @@ var PCT = { cpu: 1, gpu: 1, ram: 1, disk: 1, vol: 1, fan: 1, batt: 1, cpuT: 1, g
 // ================================================================ utilidades
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, parent) { var e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
-function b64(s) { try { return decodeURIComponent(escape(window.atob(s))); } catch (e) { return ""; } }
+// O Arx às vezes entrega o texto com um caractere a mais (espaço/controle); o atob do iOS 9 recusa tudo.
+// Limpa o que não é base64, acerta o "=" do fim e decodifica o UTF-8 de forma tolerante.
+var B64LAST = "";
+function b64(s) {
+  s = String(s || "").replace(/[^A-Za-z0-9+\/=]/g, "");
+  var eq = s.indexOf("="); if (eq >= 0) s = s.substr(0, eq);
+  while (s.length % 4) s += "=";
+  if (s.length % 4 === 1) s = s.substr(0, s.length - 1);
+  var bin;
+  try { bin = window.atob(s); } catch (e) { B64LAST = "atob"; return ""; }
+  try { return decodeURIComponent(escape(bin)); } catch (e2) { B64LAST = "utf8"; return utf8(bin); }
+}
+function utf8(bin) {
+  var out = "", i = 0, c, c2, c3;
+  while (i < bin.length) {
+    c = bin.charCodeAt(i++);
+    if (c < 128) out += String.fromCharCode(c);
+    else if (c > 191 && c < 224) { c2 = bin.charCodeAt(i++) & 63; out += String.fromCharCode(((c & 31) << 6) | c2); }
+    else { c2 = bin.charCodeAt(i++) & 63; c3 = bin.charCodeAt(i++) & 63; out += String.fromCharCode(((c & 15) << 12) | (c2 << 6) | c3); }
+  }
+  return out;
+}
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function rgb(h) {
@@ -1670,7 +1703,7 @@ function buildTabs() {
   var tabs = $("tabs"), html = "";
   for (var i = 0; i < L.groups.length; i++) {
     var gr = L.groups[i]; if (!gr.pages || !gr.pages.length) continue;
-    html += "<div class='tab" + (i === G ? " on" : "") + "' data-g='" + i + "'><b>" + (i + 1) + "</b>" + esc(TH.seg || TH.id === "crt" ? gr.name.toUpperCase() : gr.name) + "</div>";
+    html += "<div class='tab" + (i === G ? " on" : "") + "' data-g='" + i + "'><b>" + (i + 1) + "</b><span class='tn'>" + esc(TH.seg || TH.id === "crt" ? gr.name.toUpperCase() : gr.name) + "</span></div>";
   }
   tabs.innerHTML = html;
   var pg = L.groups[G] ? L.groups[G].pages : [], dots = "";
@@ -1682,12 +1715,19 @@ function buildTabs() {
 // Em pé, a grade é "transposta" (ex.: 4x3 -> 3x4) e os cartões são reempacotados na ordem de leitura,
 // mantendo o formato de cada um. Cartões que cobrem a página toda viram fundo; os que ficam por cima
 // dele mantêm a posição relativa. Depois cada cartão cresce para a direita se sobrar espaço.
+// "Tipo de aparelho" nas configurações: celular = barra compacta, cartões maiores e rolagem; tablet = tela grande
+function isSmall() { var dv = S().device; if (dv === "phone") return true; if (dv === "tablet") return false; return Math.min(window.innerWidth, window.innerHeight) < 560; }
 function layoutFor(pg, W, H) {
   var out = { cols: pg.cols, rows: pg.rows, pos: {} }, i, d;
-  var portrait = H > W * 1.08 && !EDIT;
-  if (!portrait) { for (i = 0; i < pg.tiles.length; i++) { d = pg.tiles[i]; out.pos[d.id] = [d.x, d.y, d.w, d.h]; } return out; }
-  var cwL = 1024 / pg.cols, chL = 690 / pg.rows;
-  var C = clamp(Math.round(W / cwL), 1, Math.max(pg.cols, 1)), R0 = Math.max(1, Math.round(H / chL));
+  var small = isSmall(), minCw = small ? 150 : 190, minCh = small ? 128 : 150;
+  var portrait = H > W * 1.08;
+  var cramped = small && (W / pg.cols < minCw * 0.92 || H / pg.rows < minCh * 0.92);   // só no celular
+  if (EDIT || (!portrait && !cramped)) { for (i = 0; i < pg.tiles.length; i++) { d = pg.tiles[i]; out.pos[d.id] = [d.x, d.y, d.w, d.h]; } return out; }
+  var cwL = Math.max(1024 / pg.cols, minCw);
+  var C = clamp(Math.floor(W / Math.min(cwL, Math.max(minCw, W / pg.cols))), 1, Math.max(pg.cols, 1));
+  if (portrait && !small) C = clamp(Math.round(W / (1024 / pg.cols)), 1, pg.cols);
+  var R0 = Math.max(1, Math.floor(H / minCh));
+  if (portrait && !small) R0 = Math.max(1, Math.round(H / (690 / pg.rows)));
   var bgs = [], normal = [], over = [];
   for (i = 0; i < pg.tiles.length; i++) { d = pg.tiles[i]; if (d.w >= pg.cols && d.h >= pg.rows) bgs.push(d); }
   for (i = 0; i < pg.tiles.length; i++) { d = pg.tiles[i]; if (bgs.indexOf(d) >= 0) continue; if (bgs.length) over.push(d); else normal.push(d); }
@@ -1711,11 +1751,15 @@ function layoutFor(pg, W, H) {
     var ox = clamp(Math.round((d.x + d.w / 2) / pg.cols * C - ow / 2), 0, C - ow), oy = clamp(Math.round((d.y + d.h / 2) / pg.rows * rows - oh / 2), 0, rows - oh);
     out.pos[d.id] = [ox, oy, ow, oh];
   }
-  out.cols = C; out.rows = rows;
+  out.cols = C; out.rows = rows; out.minCh = minCh;
   return out;
 }
 function build() {
   var stage = $("stage"); stage.innerHTML = ""; tiles = []; RX = []; lastPulseCss = -1;
+  var vw = window.innerWidth, vh = window.innerHeight, cls = document.body.className.replace(/\b(sm|xs)\b/g, "").replace(/\s+/g, " ").replace(/^\s|\s$/g, "");
+  if (isSmall()) cls += " sm";
+  if (isSmall() && vw < 460) cls += " xs";
+  document.body.className = cls;
   TH = theme();
   if (liveApplied && !TH.lcd && S().followKeyboard !== false) { var cp = {}; for (var kk in TH) cp[kk] = TH[kk]; cp.ink = liveApplied; cp.ink2 = toHex(mix(liveApplied, "#ffffff", 0.45)); TH = cp; }
   drawBackground();
@@ -1728,6 +1772,9 @@ function build() {
   var W = stage.clientWidth, H = stage.clientHeight, gap = Math.max(8, Math.round(Math.min(W, H) * 0.014)), m = gap;
   var geo = layoutFor(pg, W, H), GC = geo.cols, GR = geo.rows;
   var cw = (W - m * 2 - gap * (GC - 1)) / GC, ch = (H - m * 2 - gap * (GR - 1)) / GR;
+  // se a altura não dá para todas as linhas, mantém o tamanho mínimo e deixa a página rolar
+  stage.className = "";
+  if (isSmall() && geo.minCh && ch < geo.minCh * 0.92 && !EDIT) { ch = geo.minCh; stage.className = "scroll"; }
   if (EDIT) {
     for (var gy = 0; gy < pg.rows; gy++) for (var gx = 0; gx < pg.cols; gx++) {
       var cell = el("div", "grid", stage); cell.style.left = (m + gx * (cw + gap)) + "px"; cell.style.top = (m + gy * (ch + gap)) + "px";
@@ -1775,8 +1822,10 @@ window.setLayoutJson = function (json) { applyLayout(json); };
 window.setDataJson = function (json) { applyData(json); };
 
 // ================================================================ dados do PC
+var LERR = "";
 function applyLayout(json) {
-  try { L = JSON.parse(json); } catch (e) { return; }
+  if (!json) { LERR = "b64vazio"; return; }
+  try { L = JSON.parse(json); } catch (e) { LERR = "json_" + String(e.message || e).replace(/[^a-z0-9]/gi, "").substr(0, 30); return; }
   EN = L.settings && L.settings.language === "en";
   if (!L.groups[G] || !L.groups[G].pages[P]) { G = 0; P = 0; }
   build();
@@ -1958,7 +2007,12 @@ function onTap(target) {
 
 var sx = 0, sy = 0, st0 = 0;
 document.addEventListener("touchstart", function (e) { var p = e.touches[0]; sx = p.clientX; sy = p.clientY; st0 = Date.now(); }, false);
-document.addEventListener("touchmove", function (e) { e.preventDefault(); }, false);
+document.addEventListener("touchmove", function (e) {
+  var p = e.touches[0], st = $("stage");
+  var vertical = Math.abs(p.clientY - sy) > Math.abs(p.clientX - sx);
+  if (st && st.className === "scroll" && vertical) return;   // rolagem da página
+  e.preventDefault();
+}, false);
 document.addEventListener("touchend", function (e) {
   var p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - st0 < 700) step(dx < 0 ? 1 : -1);
@@ -2005,6 +2059,18 @@ else { document.body.className = "low"; FRAME_MS = 15; }
 TH = THEMES.hud;
 raf(loop);
 setInterval(function () { if (!PREVIEW) poll(); }, 150);
+// avisa o PC que a página (re)carregou, para ele mandar layout e dados na hora
+if (!PREVIEW) {
+  setTimeout(function () { if (!L) report("ready"); }, 700);
+  setTimeout(function () { if (!L) report("ready"); }, 2500);
+  // diagnóstico: se depois de alguns segundos ainda não tem layout, conta ao PC o que recebeu
+  var dbgN = 0;
+  var dbgT = setInterval(function () {
+    dbgN++; if (L || dbgN > 6) { clearInterval(dbgT); return; }
+    var lc = chan("l");
+    report("dbg_l" + lc.length + "_d" + chan("d").length + "_" + (LERR || "semerro") + "_" + B64LAST + "_ult" + (lc.length ? lc.charCodeAt(lc.length - 1) : 0));
+  }, 4000);
+}
 })();
 </script>
 </body></html>

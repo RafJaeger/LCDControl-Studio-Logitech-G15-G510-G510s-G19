@@ -331,18 +331,115 @@ namespace LCDControlStudio
         /// <summary>Se a página ainda não tem itens próprios do G19, copia os do G510 (centralizados) para poder editar a tela toda.</summary>
         private void EnsureG19Items(LcdPage target)
         {
-            if (PageHasG19Widgets(target)) return;
-            List<LayoutWidget> source = customWidgets.Where(w => w.Page == target && !w.G19).ToList();
-            if (source.Count == 0) return;
+            if (PageHasG19Widgets(target) && !IsPlainG19Copy(target)) return;
+            List<LayoutWidget> built = BuildG19Layout(target);
+            if (built.Count == 0) return;
+            customWidgets.RemoveAll(w => w.Page == target && w.G19);
+            customWidgets.AddRange(built);
+            MarkProfileDirty();
+        }
+
+        /// <summary>Monta a tela completa do G19 para todas as páginas que ainda não têm (ou só têm a cópia simples antiga).</summary>
+        private void EnsureAllG19Layouts()
+        {
+            foreach (object item in PageItems)
+            {
+                LcdPage p = PageFromName(item.ToString());
+                EnsureG19Items(p);
+            }
+        }
+
+        /// <summary>Cópia simples antiga (itens do G510 só descidos para o meio, sem edição): pode ser trocada pela tela completa.</summary>
+        private bool IsPlainG19Copy(LcdPage target)
+        {
+            List<LayoutWidget> g19 = customWidgets.Where(w => w.Page == target && w.G19).ToList();
+            List<LayoutWidget> g510 = customWidgets.Where(w => w.Page == target && !w.G19).ToList();
+            if (g19.Count == 0 || g19.Count != g510.Count) return false;
             int offset = (G19LogicalHeight - 43) / 2;
-            foreach (LayoutWidget w in source)
+            for (int i = 0; i < g19.Count; i++)
+            {
+                LayoutWidget a = g19[i], b = g510[i];
+                if (a.Type != b.Type || a.X != b.X || a.Y != b.Y + offset || a.Width != b.Width || a.Height != b.Height || a.Text != b.Text) return false;
+            }
+            return true;
+        }
+
+        private static LayoutWidget G19W(LcdPage page, string type, string text, int x, int y, int w, int h, int style = 0, int align = 0)
+        {
+            return new LayoutWidget { Page = page, G19 = true, Type = type, Text = text, X = x, Y = y, Width = w, Height = h, Scale = 1, Style = style, Align = align, Thickness = 1 };
+        }
+
+        /// <summary>
+        /// Tela completa do G19 (160x120 lógicos = 320x240) a partir da página do G510:
+        /// - página de visual de fundo (fogo, oceano...): o visual ocupa a tela toda e o resto mantém a posição relativa;
+        /// - outras: barra de topo (hora, nome, data) + a página do G510 no meio + painel embaixo conforme o grupo.
+        /// </summary>
+        private List<LayoutWidget> BuildG19Layout(LcdPage target)
+        {
+            List<LayoutWidget> src = customWidgets.Where(w => w.Page == target && !w.G19).ToList();
+            List<LayoutWidget> list = new List<LayoutWidget>();
+            if (src.Count == 0) return list;
+            bool fullBleed = src.Any(w => w.X <= 2 && w.Width >= 150 && w.Height >= 40);
+            if (fullBleed)
+            {
+                float k = G19LogicalHeight / 43f;
+                foreach (LayoutWidget w in src)
+                {
+                    LayoutWidget c = w.Clone();
+                    c.G19 = true;
+                    if (w.Height >= 40) { c.Y = 0; c.Height = G19LogicalHeight; }
+                    else if (w.Height <= 9) { int cy = (int)Math.Round((w.Y + w.Height / 2f) * k); c.Y = Math.Max(0, cy - w.Height / 2); }
+                    else { c.Y = (int)Math.Round(w.Y * k); c.Height = Math.Max(1, (int)Math.Round(w.Height * k)); }
+                    list.Add(c);
+                }
+                return list;
+            }
+
+            // barra de topo
+            list.Add(G19W(target, "Retangulo arredondado", "", 0, 0, 160, 15));
+            list.Add(G19W(target, "Hora", "", 4, 4, 46, 7));
+            list.Add(G19W(target, "Data", "", 100, 4, 56, 7, 0, 2));
+            // a página do G510, no meio
+            foreach (LayoutWidget w in src)
             {
                 LayoutWidget c = w.Clone();
                 c.G19 = true;
-                c.Y += offset;
-                customWidgets.Add(c);
+                c.Y += 19;
+                list.Add(c);
             }
-            MarkProfileDirty();
+            list.Add(G19W(target, "Divisor pontilhado", "", 0, 65, 160, 1));
+            // painel de baixo
+            switch (GroupOf(target))
+            {
+                case 0: // Sistema: CPU, GPU e RAM
+                    string[] titles = { "CPU", "GPU", "RAM" };
+                    string[] gauges = { "CPU gauge", "GPU gauge", "RAM gauge" };
+                    string[] subs = { "CPU temp", "GPU temp", "RAM %" };
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int x = i * 54;
+                        list.Add(G19W(target, "Moldura com titulo", titles[i], x, 68, 52, 52));
+                        list.Add(G19W(target, gauges[i], "", x + 11, 78, 30, 30));
+                        list.Add(G19W(target, subs[i], "", x + 3, 110, 46, 7, 0, 1));
+                    }
+                    break;
+                case 1: // Hardware e rede
+                    list.Add(G19W(target, "Rede grafico", "", 2, 68, 156, 26));
+                    list.Add(G19W(target, "Rede download", "", 4, 97, 74, 7));
+                    list.Add(G19W(target, "Rede upload", "", 82, 97, 74, 7));
+                    list.Add(G19W(target, "CPU grafico", "", 2, 106, 76, 13));
+                    list.Add(G19W(target, "GPU grafico", "", 82, 106, 76, 13));
+                    break;
+                case 2: // Som
+                    list.Add(G19W(target, "Espectro", "", 0, 68, 160, 40));
+                    list.Add(G19W(target, "VU duplo", "", 5, 111, 150, 7));
+                    break;
+                default: // Custom
+                    list.Add(G19W(target, "Espectro espelhado", "", 0, 68, 160, 40));
+                    list.Add(G19W(target, "Musica tocando", "Nada tocando", 4, 111, 152, 7));
+                    break;
+            }
+            return list;
         }
 
         /// <summary>Começa a tela do G19 com uma cópia dos itens do G510 desta página (centralizados).</summary>
@@ -355,14 +452,7 @@ namespace LCDControlStudio
                 MessageBox.Show(this, Lang.T("Esta página já tem itens na tela do G19. Trocar pelos itens do G510?"), "G19", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             PushUndo();
             customWidgets.RemoveAll(w => w.Page == target && w.G19);
-            int offset = (G19LogicalHeight - 43) / 2;
-            foreach (LayoutWidget w in source)
-            {
-                LayoutWidget c = w.Clone();
-                c.G19 = true;
-                c.Y += offset;
-                customWidgets.Add(c);
-            }
+            customWidgets.AddRange(BuildG19Layout(target));
             previewG19 = true;
             g19Mode = G19FullMode;
             SyncOptionControls();

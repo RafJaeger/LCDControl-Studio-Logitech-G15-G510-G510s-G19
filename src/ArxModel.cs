@@ -54,7 +54,8 @@ namespace LCDControlStudio
         public string language = "pt";
         public string theme = "crt";
         public bool enabled = true;
-        public bool followKeyboard = true;   // cores do Arx acompanham a cor do teclado
+        public bool followKeyboard = true;
+        public string device = "auto";      // "auto", "tablet" ou "phone": como a página se adapta ao aparelho   // cores do Arx acompanham a cor do teclado
     }
 
     public sealed class ArxProfile

@@ -267,6 +267,7 @@ namespace LCDControlStudio
                 "Tela do G19", "G19 screen",
                 "Tela inteira (editável, itens próprios do G19)", "Full screen (editable, G19-only items)",
                 "Copiar esta página do G510 para a tela do G19", "Copy this page from the G510 to the G19 screen",
+                "Refazer a tela do G19 a partir do G510", "Rebuild the G19 screen from the G510",
                 "Esta página não tem itens para copiar.", "This page has no items to copy.",
                 "Esta página já tem itens na tela do G19. Trocar pelos itens do G510?", "This page already has G19 items. Replace them with the G510 items?",
                 "No modo \"Tela inteira\", ligue a prévia do G19 e edite os 320x240 inteiros. Os itens do G19 não aparecem no G510.", "In \"Full screen\" mode, switch the preview to G19 and edit all 320x240. G19 items don't show on the G510.",
