@@ -61,6 +61,25 @@ O texto rola devagar quando o nome não cabe. A velocidade fica em **Configuraç
 - Temas de cores (aparecem no G19; no G510 valem para a prévia).
 - 60 quadros por segundo no LCD.
 
+## Arx Control (iPad / Android)
+
+Telas próprias para o app **Logitech Arx Control** no celular ou tablet (testado num iPad 3 com iOS 9).
+Funciona pelo **Logitech Gaming Software** (o G HUB não tem Arx): deixe o LGS aberto e abra o Arx Control no aparelho, na mesma rede Wi-Fi.
+
+- Botão **Arx Control (iPad / celular)** na barra de cima: abre o editor, com prévia ao vivo (arraste e redimensione os itens).
+- Temas: CRT verde, HUD gamer, Hi-Fi (metal escovado e ponteiros), LCD âmbar / verde (G15) / azul (G510), Neon anos 80 e Vidro. Tema geral e tema por página.
+- As cores acompanham o LED do teclado, inclusive quando ele muda com a música (dá para desligar em Configurações do Arx).
+- Itens: relógio, medidores (anel, ponteiro, barra, LED, número), gráficos, lista de sensores, núcleos, rede, FPS, música tocando com capa do álbum, toca-discos, VU, volume, atalhos e texto.
+- Visualizadores: barras, barras XP, LED, espelho, picos, osciloscópio (onda real do áudio), círculo, túnel, redemoinho, pontos, cidade, oceano, plasma, montanhas e partículas.
+- Atalhos: tocar/pausar, próxima, volume, abrir programa ou site, teclas de atalho, digitar texto.
+- Com o aparelho em pé, a página se reorganiza sozinha.
+- As páginas ficam em `arx-perfil.json`, ao lado do programa.
+
+## G19: tela inteira
+
+Em **Configurações → Tela do G19 → Tela inteira (editável)**, a tela do G19 tem itens próprios e dá para editar os 320x240 inteiros (ligue a prévia do G19).
+O botão **Copiar esta página do G510 para a tela do G19** começa a tela do G19 com os itens do G510. Os itens do G19 não aparecem no G510.
+
 ## Compilar
 
 Basta rodar `build.bat`. Usa o compilador C# que já vem no Windows (.NET Framework 4), sem instalar nada.

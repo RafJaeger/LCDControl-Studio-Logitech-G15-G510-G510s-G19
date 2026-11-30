@@ -237,6 +237,13 @@ namespace LCDControlStudio
             sendToLcd.CheckedChanged += delegate { MarkProfileDirty(); if (sendToLcd.Checked && !lcd.IsInitialized) ConnectLcd(); };
             toolbar.Controls.Add(sendToLcd);
 
+            // Arx Control: telas próprias para o iPad / Android, editadas numa janela separada
+            var arxButton = MakeButton(Lang.T("Arx Control (iPad / celular)"), false);
+            arxButton.Width = 210;
+            arxButton.Margin = new Padding(12, 0, 0, 0);
+            arxButton.Click += delegate { if (arxForm != null) arxForm.ShowEditor(); };
+            toolbar.Controls.Add(arxButton);
+
             // Alternar sozinho entre as páginas do botão atual
             var rotateLabel = new Label { Text = "Alternar páginas:", ForeColor = Ui.Muted, AutoSize = true, Margin = new Padding(16, 9, 4, 0) };
             toolbar.Controls.Add(rotateLabel);
@@ -624,6 +631,11 @@ namespace LCDControlStudio
             g19ModeBox.SelectedIndex = 0;
             g19ModeBox.SelectedIndexChanged += delegate { g19Mode = Math.Max(0, g19ModeBox.SelectedIndex); ForcePreview(); MarkProfileDirty(); };
             Field(s, "Tela do G19", Combo(g19ModeBox));
+            var copyG19 = MakeButton(Lang.T("Copiar esta página do G510 para a tela do G19"), false);
+            copyG19.Width = 300;
+            copyG19.Click += delegate { CopyPageToG19(); };
+            Add(s, copyG19);
+            Hint(s, "No modo \"Tela inteira\", ligue a prévia do G19 e edite os 320x240 inteiros. Os itens do G19 não aparecem no G510.");
             autoRotateBox.Items.AddRange(new object[] { "Não", "10 s", "20 s", "30 s", "1 min", "2 min" });
             autoRotateBox.SelectedIndex = 0;
             autoRotateBox.SelectedIndexChanged += delegate
@@ -1146,7 +1158,7 @@ namespace LCDControlStudio
             }
 
             LayoutWidget selected = SelectedWidget();
-            if (selected != null && selected.Page == page)
+            if (selected != null && selected.Page == page && selected.G19 == EditingG19Full())
             {
                 RectangleF r = LogicalToScreen(WidgetBounds(selected));
                 using (Pen dash = new Pen(Ui.Accent, 1) { DashStyle = DashStyle.Dash })
@@ -1184,7 +1196,7 @@ namespace LCDControlStudio
             if (previewG19)
             {
                 lx = g19LayoutRect.Width / 160f;
-                ly = g19LayoutRect.Height / 43f;
+                ly = g19LayoutRect.Height / (float)(g19Mode == G19FullMode ? G19LogicalHeight : 43);
                 ox = g19LayoutRect.X;
                 oy = g19LayoutRect.Y;
             }
@@ -1206,7 +1218,7 @@ namespace LCDControlStudio
             if (previewG19)
             {
                 ix = (ix - g19LayoutRect.X) / (g19LayoutRect.Width / 160f);
-                iy = (iy - g19LayoutRect.Y) / (g19LayoutRect.Height / 43f);
+                iy = (iy - g19LayoutRect.Y) / (g19LayoutRect.Height / (float)(g19Mode == G19FullMode ? G19LogicalHeight : 43));
             }
             logical = new Point((int)Math.Floor(ix), (int)Math.Floor(iy));
             return true;
@@ -1302,7 +1314,7 @@ namespace LCDControlStudio
                     widget.Y = (int)Math.Round(widget.Y / 2.0) * 2;
                 }
                 widget.X = Math.Max(-widget.Width + 2, Math.Min(158, widget.X));
-                widget.Y = Math.Max(-widget.Height + 2, Math.Min(41, widget.Y));
+                widget.Y = Math.Max(-widget.Height + 2, Math.Min(EditorLogicalHeight() - 2, widget.Y));
             }
             LoadGeometryIntoEditor(widget);
             MarkProfileDirty();
@@ -1328,14 +1340,14 @@ namespace LCDControlStudio
                 ImportImageWidget(p);
                 return;
             }
-            AddWidgetAt(type, Math.Max(0, Math.Min(150, p.X)), Math.Max(0, Math.Min(40, p.Y)));
+            AddWidgetAt(type, Math.Max(0, Math.Min(150, p.X)), Math.Max(0, Math.Min(EditorLogicalHeight() - 3, p.Y)));
         }
 
         private int HitTestWidget(Point point)
         {
             for (int i = customWidgets.Count - 1; i >= 0; i--)
             {
-                if (customWidgets[i].Page != page) continue;
+                if (customWidgets[i].Page != page || customWidgets[i].G19 != EditingG19Full()) continue;
                 Rectangle b = WidgetBounds(customWidgets[i]);
                 b.Inflate(b.Width < 4 ? 2 : 0, b.Height < 4 ? 2 : 0);
                 if (b.Contains(point)) return i;

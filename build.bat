@@ -16,6 +16,9 @@ set UIA_TYPES=%WINDIR%\Microsoft.NET\assembly\GAC_MSIL\UIAutomationTypes\v4.0_4.
  /reference:"%UIA_TYPES%" ^
  /reference:Microsoft.VisualBasic.dll ^
  /reference:System.Management.dll ^
+ /reference:System.Web.Extensions.dll ^
+ /reference:"%WINDIR%\System32\WinMetadata\Windows.Storage.winmd" ^
+ /resource:"%~dp0src\arx-applet.html",arx-applet.html ^
  /reference:"%WINDIR%\System32\WinMetadata\Windows.Media.winmd" ^
  /reference:"%WINDIR%\System32\WinMetadata\Windows.Foundation.winmd" ^
  /reference:"%WINDIR%\Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll" ^

@@ -1,6 +1,6 @@
 ﻿version=17
-language=pt
-page=Player 3
+language=en
+page=Visual 6
 sendToLcd=True
 visualStyle=0
 barMode=0
@@ -20,12 +20,12 @@ ledIdleBrightness=100
 theme=8
 invertMono=False
 g19Mode=0
-previewG19=True
+previewG19=False
 autoRotate=0
 notifications=True
 notificationSeconds=3
 visGain=115
-visFall=226
+visFall=220
 visPeaks=True
 snapToGrid=False
 scrollSpeed=1
@@ -63,13 +63,11 @@ pagedef=11|Q3VzdG9tIDI=|3
 pagedef=12|Q3VzdG9tIDM=|3
 pagedef=13|Q3VzdG9tIDQ=|3
 pagedef=14|Q3VzdG9tIDU=|3
-Visual|Rm9nbyBkbyBzb20=|0|0|160|43|1||1|0|0|0|0|1|0|0|0
+Visual|Rm9nbyBkbyBzb20=|0|19|160|24|1|Rm9nbyBkbyBzb20=|0|0|0|0|0|1|0|0|0
+Visual|Rm9nbyBkbyBzb20=|0|1|160|24|1|Rm9nbyBkbyBzb20=|0|0|0|180|0|1|0|0|0
 Visual|UmVjdGFuZ2xl|46|10|68|21|1||0|0|0|0|1|1|0|0|2
 Visual|UmVjdGFuZ2xl|46|10|68|21|1||5|0|0|0|0|1|0|0|0
-Visual|SG9yYTptaW4=|46|14|68|14|2||0|0|0|0|0|1|1|0|0
-Visual 3|RXNwZWN0cm8=|0|6|160|37|1||15|0|0|0|0|1|0|0|0
-Visual 3|RGF0YSBleHRlbnNv|0|0|80|5|1||0|23|0|0|0|1|0|0|0
-Visual 3|SG9yYTptaW4=|80|0|80|5|1||0|23|0|0|0|1|2|0|0
+Visual 3|RXNwZWN0cm8=|0|0|160|32|1||3|0|0|0|0|1|0|0|0
 Rede|SWNvbmU=|0|0|8|8|1||7|0|0|0|0|1|0|0|0
 Rede|VGV4dG8=|11|2|30|5|1|UkVERQ==|0|23|0|0|0|1|0|0|0
 Rede|SVAgbG9jYWw=|60|2|100|5|1||0|23|0|0|0|1|2|0|0
@@ -189,37 +187,28 @@ System 3|R1BVIG1lbW9yaWEgY2xvY2s=|38|27|58|5|1||0|23|0|0|0|1|0|0|0
 System 3|R1BVIHZlbnRvaW5oYQ==|38|34|58|5|1||0|23|0|0|0|1|0|0|0
 System 3|R1BVIGdyYWZpY28=|98|10|62|22|1||1|0|0|0|0|1|0|0|0
 System 3|R1BVIHRlbXAgYmFycmE=|98|34|62|9|1||24|0|0|0|0|1|0|0|0
-Player|SWNvbmU=|0|0|8|8|1||5|0|0|0|0|1|0|0|0
-Player|TXVzaWNhIHRvY2FuZG8=|11|1|149|7|1|TmFkYSB0b2NhbmRv|0|0|0|0|0|1|0|1|0
-Player|TGluaGEgaG9yaXpvbnRhbA==|0|10|160|1|1||7|0|0|0|0|1|0|0|0
-Player|RXNwZWN0cm8=|0|12|160|22|1||0|0|0|0|0|1|0|0|0
-Player|SWNvbmU=|0|35|8|8|1||4|0|0|0|0|1|0|0|0
-Player|Vm9sdW1lIFdpbmRvd3M=|11|37|44|5|1||0|23|0|0|0|1|0|0|0
-Player|Vm9sdW1lIFdpbmRvd3MgYmFycmE=|56|37|72|5|1||1|0|0|0|0|1|0|0|0
-Player|SG9yYTptaW4=|130|37|30|5|1||0|23|0|0|0|1|2|0|0
-Player 2|TW9sZHVyYSBjb20gdGl0dWxv|0|0|160|7|1|VE9DQU5ETyBBR09SQQ==|2|0|0|0|0|1|1|0|0
-Player 2|TXVzaWNhIHRvY2FuZG8=|0|10|160|7|1|TmFkYSB0b2NhbmRv|0|0|0|0|0|1|1|1|0
-Player 2|RXNwZWN0cm8gZXNwZWxoYWRv|0|19|160|15|1||3|0|0|0|0|1|0|0|0
-Player 2|Vm9sdW1lIFdpbmRvd3M=|0|37|44|5|1||0|23|0|0|0|1|0|0|0
-Player 2|Vm9sdW1lIFdpbmRvd3MgYmFycmE=|46|36|114|7|1||4|0|0|0|0|1|0|0|0
-Player 3|TXVzaWNhIHRvY2FuZG8=|0|0|160|5|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|1|1|0
-Player 3|TGluaGEgaG9yaXpvbnRhbA==|0|7|160|1|1||7|0|0|0|0|1|0|0|0
-Player 3|VlUgYW5hbG9naWNvIGR1cGxv|0|9|160|26|1||1|0|0|0|0|1|0|0|0
-Player 3|Vm9sdW1lIGJhcnJh|0|37|160|6|1||13|0|0|0|0|1|0|0|0
-Meters|RXNwZWN0cm8=|0|0|160|34|1||7|0|0|0|0|1|0|0|0
-Meters|VGV4dG8=|0|38|4|5|1|TA==|0|23|0|0|0|1|0|0|0
-Meters|VlUgZXNxdWVyZG8=|6|38|72|5|1||1|0|0|0|0|1|0|0|0
-Meters|VGV4dG8=|82|38|4|5|1|Ug==|0|23|0|0|0|1|0|0|0
-Meters|VlUgZGlyZWl0bw==|88|38|72|5|1||1|0|0|0|0|1|0|0|0
-Meters 2|VlUgYW5hbG9naWNvIGR1cGxv|0|0|160|32|1||4|0|0|0|0|1|0|0|0
-Meters 2|TGluaGEgaG9yaXpvbnRhbA==|0|34|160|1|1||1|0|0|0|0|1|0|0|0
-Meters 2|RXNwZWN0cm8gZXNwZWxoYWRv|0|36|160|7|1||1|0|0|0|0|1|0|0|0
-Meters XP|RGF0YQ==|2|1|62|7|1||0|0|0|0|0|1|0|0|0
-Meters XP|SG9yYQ==|112|1|46|7|1||0|0|0|0|0|1|2|0|0
-Meters XP|RGl2aXNvciBwb250aWxoYWRv|0|10|160|1|1||0|0|0|0|0|1|0|0|0
-Meters XP|WFAgdmlzdWFsaXplcg==|2|12|156|20|1||107|0|0|0|0|1|0|0|0
-Meters XP|WFAgc3RlcmVvIGJhcnM=|2|34|156|9|1||106|0|0|0|0|1|0|0|0
-Custom 1|SW1hZ2VtL0dJRg==|-20|-10|79|64|1|QXNzZXRzXGZhbGxvdXQtb24tcHJpbWUtZmFsbG91dC5naWY=|8|3|0|0|0|1|0|0|0
+Player|TW9sZHVyYSBkdXBsYQ==|0|11|160|21|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Player|TW9sZHVyYSBkdXBsYQ==|0|0|160|12|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Player|SWNvbmU=|3|2|10|8|1||5|0|0|0|0|1|0|0|0
+Player|TXVzaWNhIHRvY2FuZG8=|13|2|144|9|1|TmFkYSB0b2NhbmRv|0|0|0|0|0|1|0|1|0
+Player 2|TW9sZHVyYSBkdXBsYQ==|1|2|158|23|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Player 2|UmV0YW5ndWxvIGFycmVkb25kYWRv|2|35|158|9|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Player 2|TW9sZHVyYSBjb20gdGl0dWxv|-1|26|160|7|1|VE9DQU5ETyBBR09SQQ==|2|0|0|0|0|1|1|0|0
+Player 2|TXVzaWNhIHRvY2FuZG8=|4|36|153|6|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|1|1|0
+Player 2|RXNwZWN0cm8gZXNwZWxoYWRv|5|5|151|16|1||13|0|0|0|0|1|0|0|0
+Player 3|TW9sZHVyYSBkdXBsYQ==|1|9|63|34|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Player 3|TXVzaWNhIHRvY2FuZG8=|2|1|157|5|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|1|1|0
+Meters|TW9sZHVyYSBkdXBsYQ==|1|30|159|14|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Meters|UmV0YW5ndWxvIGFycmVkb25kYWRv|81|1|80|10|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Meters|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|1|80|10|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Meters|VGV4dG8=|2|3|4|5|1|TA==|0|23|0|0|0|1|0|0|0
+Meters|VlUgZXNxdWVyZG8=|6|3|72|5|1||28|0|0|0|0|1|0|0|0
+Meters|VGV4dG8=|83|3|4|5|1|Ug==|0|23|0|0|0|1|0|0|0
+Meters|VlUgZGlyZWl0bw==|88|3|71|6|1||28|0|0|0|0|1|0|0|0
+Meters 2|VlUgYW5hbG9naWNvIGR1cGxv|0|0|160|32|1||2|0|0|0|0|1|0|0|0
+Meters XP|TW9sZHVyYSBkdXBsYQ==|1|14|159|20|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Meters XP|WFAgdmlzdWFsaXplcg==|4|17|154|14|1||110|0|0|0|0|1|0|0|0
+Custom 1|SW1hZ2VtL0dJRg==|-20|-10|79|64|1|QzpcVXNlcnNccmFmYWVcRG93bmxvYWRzXGZhbGxvdXQtb24tcHJpbWUtZmFsbG91dC5naWY=|8|3|0|0|0|1|0|0|0
 Custom 1|RGF0YSBleHRlbnNv|62|2|50|5|1||0|23|0|0|0|1|0|0|0
 Custom 1|SG9yYQ==|112|1|48|7|1||0|0|0|0|0|1|2|0|0
 Custom 1|TGluaGEgaG9yaXpvbnRhbA==|62|9|98|1|1||1|0|0|0|0|1|0|0|0
@@ -235,7 +224,7 @@ Custom 1|R1BVICU=|136|28|24|7|1||0|0|0|0|0|1|2|0|0
 Custom 1|TGluaGEgaG9yaXpvbnRhbA==|62|36|98|1|1||7|0|0|0|0|1|0|0|0
 Custom 1|RlBTIHRleHRv|62|38|44|5|1||0|23|0|0|0|1|0|0|0
 Custom 1|R1BVIHRlbXA=|106|38|54|5|1||0|23|0|0|0|1|2|0|0
-Custom 2|SW1hZ2VtL0dJRg==|0|-16|162|80|1|QXNzZXRzXERyaXZpbmcgRmFzdCBDYXIgR0lGLmdpZg==|6|3|0|0|0|1|0|0|0
+Custom 2|SW1hZ2VtL0dJRg==|0|-16|162|80|1|QzpcVXNlcnNccmFmYWVcRG93bmxvYWRzXERyaXZpbmcgRmFzdCBDYXIgR0lGLmdpZg==|6|3|0|0|0|1|0|0|0
 Custom 2|UmVjdGFuZ2xl|0|0|160|9|1||0|0|0|0|1|1|0|0|2
 Custom 2|SG9yYQ==|2|1|48|7|1||0|0|0|0|0|1|0|0|0
 Custom 2|RlBTIHRleHRv|52|1|54|7|1||0|0|0|0|0|1|1|0|0
@@ -246,7 +235,7 @@ Custom 2|TGluaGEgaG9yaXpvbnRhbA==|0|34|160|1|1||1|0|0|0|0|1|0|0|0
 Custom 2|Q1BVIHRleHRv|2|37|40|5|1||0|23|0|0|0|1|0|0|0
 Custom 2|TXVzaWNhIHRvY2FuZG8=|44|37|72|5|1||0|23|0|0|0|1|1|1|0
 Custom 2|R1BVIHRleHRv|118|37|40|5|1||0|23|0|0|0|1|2|0|0
-Custom 3|SW1hZ2VtL0dJRg==|0|-26|164|57|1|QXNzZXRzXFBpeGVsIENhciBHSUYgYnkgQ2hpbGxmb2xpby5naWY=|6|3|0|0|0|1|0|0|0
+Custom 3|SW1hZ2VtL0dJRg==|0|-26|164|57|1|QzpcVXNlcnNccmFmYWVcRG93bmxvYWRzXFBpeGVsIENhciBHSUYgYnkgQ2hpbGxmb2xpby5naWY=|6|3|0|0|0|1|0|0|0
 Custom 3|UmVjdGFuZ2xl|0|32|160|11|1||0|0|0|0|1|1|0|0|2
 Custom 3|TGluaGEgaG9yaXpvbnRhbA==|0|32|160|1|1||1|0|0|0|0|1|0|0|0
 Custom 3|SG9yYQ==|2|35|48|7|1||0|0|0|0|0|1|0|0|0
@@ -254,16 +243,12 @@ Custom 3|VGV4dG8=|54|37|14|5|1|Q1BV|0|23|0|0|0|1|0|0|0
 Custom 3|Q1BVIGJhcnJh|69|37|32|5|1||19|0|0|0|0|1|0|0|0
 Custom 3|VGV4dG8=|106|37|14|5|1|R1BV|0|23|0|0|0|1|0|0|0
 Custom 3|R1BVIGJhcnJh|121|37|37|5|1||19|0|0|0|0|1|0|0|0
-Custom 4|SW1hZ2VtL0dJRg==|0|0|62|43|1|QXNzZXRzXEdvb2QgQm95IFJ1bm5pbmcgU3RpY2tlciBieSBYYm94LmdpZg==|1|0|0|0|1|1|0|0|0
-Custom 4|TXVzaWNhIHRvY2FuZG8=|64|1|96|5|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|0|1|0
-Custom 4|TGluaGEgaG9yaXpvbnRhbA==|64|7|96|1|1||1|0|0|0|0|1|0|0|0
-Custom 4|RXNwZWN0cm8=|64|9|96|26|1||3|0|0|0|0|1|0|0|0
-Custom 4|VGV4dG8=|64|38|14|5|1|Vk9M|0|23|0|0|0|1|0|0|0
-Custom 4|Vm9sdW1lIFdpbmRvd3MgYmFycmE=|79|38|81|5|1||1|0|0|0|0|1|0|0|0
-Custom 5|SW1hZ2VtL0dJRg==|117|0|43|43|1|QXNzZXRzXFBpeGVsIEJpcmQgR0lGIGJ5IEthemVybGVsdXRpbi5naWY=|3|0|0|0|1|1|0|0|0
-Custom 5|SG9yYTptaW4=|0|1|112|21|3||0|0|0|0|0|1|1|0|0
-Custom 5|RGlhIGRhIHNlbWFuYQ==|0|26|112|7|1||0|0|0|0|0|1|1|0|0
-Custom 5|RGF0YSBleHRlbnNv|0|36|112|5|1||0|23|0|0|0|1|1|0|1
+Custom 4|SW1hZ2VtL0dJRg==|-7|1|68|34|1|QXNzZXRzXEdvb2QgQm95IFJ1bm5pbmcgU3RpY2tlciBieSBYYm94LmdpZg==|1|0|0|0|1|1|0|0|0
+Custom 4|UmV0YW5ndWxvIGFycmVkb25kYWRv|49|1|111|9|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Custom 4|RXNwZWN0cm8=|64|11|96|32|1||9|0|0|0|0|1|0|0|0
+Custom 4|VGV4dG8=|0|37|14|5|1|Vk9M|0|23|0|0|0|1|0|0|0
+Custom 4|Vm9sdW1lIFdpbmRvd3MgYmFycmE=|13|39|50|4|1||8|0|0|0|0|1|0|0|0
+Custom 4|TXVzaWNhIHRvY2FuZG8=|51|2|107|7|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|0|1|0
 Visual 2|T2NlYW5v|0|0|160|43|1||0|0|0|0|0|1|0|0|0
 Visual 2|UmVjdGFuZ2xl|46|2|68|21|1||0|0|0|0|1|1|0|0|2
 Visual 2|UmVjdGFuZ2xl|46|2|68|21|1||5|0|0|0|0|1|0|0|0
@@ -273,15 +258,75 @@ Visual 4|UmVjdGFuZ2xl|40|9|80|25|1||0|0|0|0|1|1|0|0|2
 Visual 4|UmVjdGFuZ2xl|40|9|80|25|1||6|0|0|0|0|1|0|0|0
 Visual 4|SG9yYTptaW4=|40|12|80|14|2||0|0|0|0|0|1|1|0|0
 Visual 4|RGF0YSBleHRlbnNv|40|25|80|7|1||0|23|0|0|0|1|1|0|0
-Visual 5|Q2h1dmEgZGlnaXRhbA==|0|0|160|43|1||0|0|0|0|0|1|0|0|0
-Visual 5|UmVjdGFuZ2xl|46|10|68|21|1||0|0|0|0|1|1|0|0|2
-Visual 5|UmVjdGFuZ2xl|46|10|68|21|1||2|0|0|0|0|1|0|0|0
-Visual 5|SG9yYTptaW4=|46|14|68|14|2||0|0|0|0|0|1|1|0|0
+Visual 5|Q2h1dmEgZGlnaXRhbA==|-2|-1|160|43|1|Q2h1dmEgZGlnaXRhbA==|0|0|0|0|0|1|0|0|0
+Visual 5|UmVjdGFuZ2xl|46|0|66|19|1||0|0|0|0|1|1|0|0|2
 Visual 6|TW9udGFuaGFz|0|0|160|43|1||0|0|0|0|0|1|0|0|0
 Visual 6|UmVjdGFuZ2xl|2|2|62|19|1||0|0|0|0|1|1|0|0|2
 Visual 6|UmVjdGFuZ2xl|2|2|62|19|1||5|0|0|0|0|1|0|0|0
 Visual 6|SG9yYTptaW4=|2|5|62|14|2||0|0|0|0|0|1|1|0|0
-Visual 7|Rm9nb3MgZGUgYXJ0aWZpY2lv|0|0|160|43|1||0|0|0|0|0|1|0|0|0
+Visual 7|Rm9nb3MgZGUgYXJ0aWZpY2lv|0|0|160|43|1|Rm9nb3MgZGUgYXJ0aWZpY2lv|0|0|0|270|0|1|0|0|0
+Visual 7|Rm9nb3MgZGUgYXJ0aWZpY2lv|0|0|160|43|1|Rm9nb3MgZGUgYXJ0aWZpY2lv|0|0|0|0|0|1|0|0|0
 Visual 7|UmVjdGFuZ2xl|46|24|68|19|1||0|0|0|0|1|1|0|0|2
 Visual 7|UmVjdGFuZ2xl|46|24|68|19|1||5|0|0|0|0|1|0|0|0
 Visual 7|SG9yYTptaW4=|46|27|68|14|2||0|0|0|0|0|1|1|0|0
+Custom 5|TW9sZHVyYSBkdXBsYQ==|98|12|42|23|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Custom 5|UmV0YW5ndWxvIGFycmVkb25kYWRv|1|1|131|12|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Custom 5|SWNvbmU=|17|2|8|8|1|SWNvbmU=|5|0|0|0|0|1|0|0|0
+Custom 5|TXVzaWNhIHRvY2FuZG8=|26|3|102|10|1|TmFkYSB0b2NhbmRv|0|0|0|0|0|1|0|1|0
+Custom 5|Vm9sdW1lIFdpbmRvd3M=|-13|4|33|6|1|Vm9sdW1lIFdpbmRvd3M=|0|23|0|0|0|1|0|0|0
+Custom 5|TW9sZHVyYSBkdXBsYQ==|0|12|97|31|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Custom 5|R1BVIHRleHRv|3|16|40|7|1|R1BVIHRleHRv|0|6|0|0|0|1|0|0|0
+Custom 5|Q1BVIHRleHRv|4|27|29|6|1|Q1BVIHRleHRv|0|7|0|0|0|1|0|0|0
+Custom 5|Q1BVIHRlbXA=|68|27|26|7|1|Q1BVIHRlbXA=|0|9|0|0|0|1|0|0|0
+Custom 5|R1BVIHRlbXA=|68|15|30|8|1|R1BVIHRlbXA=|0|9|0|0|0|1|0|0|0
+Custom 5|Q1BVIGNvcmVz|3|33|91|8|1|Q1BVIGNvcmVz|0|0|0|0|0|1|0|0|0
+Custom 5|R1BVIGdyYWZpY28=|4|21|89|6|1|R1BVIGdyYWZpY28=|2|0|0|0|0|1|0|0|0
+Custom 5|RlBTIHRleHRv|33|16|32|7|1|RlBTIHRleHRv|0|1|0|0|0|1|0|0|0
+Custom 5|UkFNIGJhcnJh|101|21|35|11|1|UkFNIGJhcnJh|28|0|0|0|0|1|0|0|0
+Custom 5|UkFNIHRleHRv|105|15|35|6|1|UkFNIHRleHRv|0|23|0|0|0|1|0|0|0
+Custom 5|R3JhdmVzIG1lZGlvcyBhZ3Vkb3M=|138|17|32|21|1|R3JhdmVzIG1lZGlvcyBhZ3Vkb3M=|0|0|0|270|0|1|0|0|0
+Custom 5|TW9sZHVyYSBkdXBsYQ==|135|16|32|22|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|270|0|1|0|0|0
+Custom 5|UmVkZSBncmFmaWNv|112|34|28|10|1|UmVkZSBncmFmaWNv|0|0|0|0|0|1|0|0|0
+Custom 5|VGV4dG8=|98|37|14|9|1|TmV0|0|23|0|0|0|1|0|0|0
+Custom 5|UmV0YW5ndWxvIGFycmVkb25kYWRv|132|1|29|12|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Custom 5|SG9yYSBncmFuZGU=|142|2|19|10|1|SG9yYSBncmFuZGU=|1|0|3|0|0|1|1|0|0
+Meters 2|Q1BVIGdhdWdl|25|10|27|27|1|Q1BVIGdhdWdl|1|0|0|0|0|1|0|0|0
+Meters 2|VGV4dG8=|33|25|18|1|1|Q1BV|0|23|0|0|0|8|0|0|0
+Meters 2|R1BVIGdhdWdl|108|10|27|27|1|R1BVIGdhdWdl|1|0|0|0|0|1|0|0|0
+Meters 2|VGV4dG8=|115|25|23|6|1|R1BV|0|23|0|0|0|1|0|0|0
+Meters 2|SG9yYSBncmFuZGU=|52|0|54|10|1|SG9yYSBncmFuZGU=|0|0|0|0|0|1|1|0|0
+Meters 2|UmV0YW5ndWxvIGFycmVkb25kYWRv|64|1|32|9|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Meters 2|T2NlYW5v|2|32|159|11|1|T2NlYW5v|0|0|0|0|0|1|0|0|0
+Meters|TXVzaWNhIHRvY2FuZG8=|4|33|153|10|1|TmFkYSB0b2NhbmRv|0|29|0|0|0|1|0|1|0
+Meters XP|TW9sZHVyYSBkdXBsYQ==|1|0|159|14|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Meters XP|TXVzaWNhIHRvY2FuZG8=|13|4|144|7|1|TmFkYSB0b2NhbmRv|0|0|0|0|0|1|0|1|0
+Meters XP|SWNvbmU=|4|4|8|7|1|SWNvbmU=|5|0|0|0|0|1|0|0|0
+Meters 2|SWNvbmU=|15|18|8|8|1|SWNvbmU=|0|0|0|0|0|1|0|0|0
+Meters 2|SWNvbmU=|98|19|8|8|1|SWNvbmU=|2|0|0|0|0|1|0|0|0
+Player|WFAgb3NjaWxsb3Njb3Bl|3|16|154|12|1|WFAgb3NjaWxsb3Njb3Bl|7|0|0|0|0|1|0|0|0
+Player|VlUgYW5hbG9naWNvIGR1cGxv|2|32|160|12|1|VlUgYW5hbG9naWNvIGR1cGxv|4|0|0|0|0|1|0|0|0
+Meters|Rm9nbyBkbyBzb20=|1|11|159|18|1|Rm9nbyBkbyBzb20=|0|0|0|0|0|1|0|0|0
+Meters XP|UmV0YW5ndWxvIGFycmVkb25kYWRv|2|35|46|9|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Meters XP|UmVkZSBkb3dubG9hZA==|4|36|45|6|1|UmVkZSBkb3dubG9hZA==|0|23|0|0|0|1|0|0|0
+Meters XP|UmV0YW5ndWxvIGFycmVkb25kYWRv|112|35|49|9|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Meters XP|UmVkZSB1cGxvYWQ=|114|36|44|6|1|UmVkZSB1cGxvYWQ=|0|23|0|0|0|1|0|0|0
+Meters XP|UmVkZSBncmFmaWNv|49|35|63|8|1|UmVkZSBncmFmaWNv|0|0|0|0|0|1|0|0|0
+Meters XP|UmVjdGFuZ2xl|47|35|65|8|1|UmVjdGFuZ2xl|0|0|0|0|0|1|0|0|0
+Player 3|VlUgYW5hbG9naWNvIGR1cGxv|6|13|55|27|1|VlUgYW5hbG9naWNvIGR1cGxv|0|0|0|0|0|1|0|0|0
+Player 3|RGl2aXNvciBwb250aWxoYWRv|1|7|159|1|1|RGl2aXNvciBwb250aWxoYWRv|8|0|0|0|0|1|0|0|0
+Player 3|TW9sZHVyYSBkdXBsYQ==|96|9|63|34|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Player 3|R3JhdmVzIG1lZGlvcyBhZ3Vkb3M=|105|20|47|20|1|R3JhdmVzIG1lZGlvcyBhZ3Vkb3M=|0|0|0|0|0|1|0|0|0
+Player 3|RXN0cmVsYXM=|66|13|29|29|1|RXN0cmVsYXM=|0|0|0|90|0|1|0|0|0
+Visual|SG9yYTptaW4=|46|14|68|14|2||0|0|0|0|0|1|1|0|0
+Visual 3|TW9sZHVyYSBkdXBsYQ==|0|33|160|11|1|TW9sZHVyYSBkdXBsYQ==|0|0|0|0|0|1|0|0|0
+Visual 3|TXVzaWNhIHRvY2FuZG8=|4|36|153|6|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|0|1|0
+Visual 5|RXNwZWN0cm8gcmFkaWFs|0|-3|47|47|1|RXNwZWN0cm8gcmFkaWFs|0|0|0|0|0|1|0|0|0
+Visual 5|RXNwZWN0cm8gcmFkaWFs|114|-2|46|46|1|RXNwZWN0cm8gcmFkaWFs|0|0|0|0|0|1|0|0|0
+Visual 5|VlUgYW5hbG9naWNvIGR1cGxv|40|30|82|14|1|VlUgYW5hbG9naWNvIGR1cGxv|0|0|0|0|0|1|0|0|0
+Visual 5|SG9yYTptaW4=|46|3|68|14|2||0|0|0|0|0|1|1|0|0
+Visual 5|UmVjdGFuZ2xl|47|0|68|21|1||2|0|0|0|0|1|0|0|0
+Visual 7|VlUgZXNxdWVyZG8=|-16|20|41|6|1|VlUgZXNxdWVyZG8=|4|0|0|270|0|1|0|0|0
+Visual 7|VlUgZGlyZWl0bw==|134|17|45|7|1|VlUgZGlyZWl0bw==|4|0|0|270|0|1|0|0|0
+Visual 7|UmV0YW5ndWxvIGFycmVkb25kYWRv|9|1|145|8|1|UmV0YW5ndWxvIGFycmVkb25kYWRv|0|0|0|0|0|1|0|0|0
+Visual 7|TXVzaWNhIHRvY2FuZG8=|11|2|140|6|1|TmFkYSB0b2NhbmRv|0|23|0|0|0|1|0|1|0
+Custom 4|SWNvbmU=|2|1|8|8|1|SWNvbmU=|5|0|0|0|0|1|0|0|0

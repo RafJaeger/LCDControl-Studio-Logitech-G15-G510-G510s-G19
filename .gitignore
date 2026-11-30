@@ -1,0 +1,7 @@
+arx-log.txt
+arx-debug.txt
+arx-medir.txt
+arx-perfil.json
+arx-perfil.antes-*.json
+*.antes-arx
+settings_v3.txt.bak

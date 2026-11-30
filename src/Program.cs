@@ -112,6 +112,7 @@ namespace LCDControlStudio
         private readonly LogitechLedDriver keyboardLed = new LogitechLedDriver();
         private readonly LedEffectEngine ledEffects = new LedEffectEngine();
         private readonly SystemSampler system = new SystemSampler();
+        private ArxStudioForm arxForm; // Arx Control (iPad / Android), janela própria
         private readonly NotifyIcon notifyIcon = new NotifyIcon();
         private readonly PictureBox preview = new PictureBox();
         private readonly ComboBox pageSelector = new ComboBox();
@@ -310,6 +311,11 @@ namespace LCDControlStudio
             if (Environment.GetEnvironmentVariable("LCDCS_DISABLE_AUDIO") != "1")
             {
                 audio.Initialize();
+            }
+            if (!Program.PreviewOnly)
+            {
+                try { arxForm = new ArxStudioForm(system, audio); }
+                catch (Exception ex) { arxForm = null; try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "arx-log.txt"), "ERRO ao abrir o Arx: " + ex + Environment.NewLine); } catch { } ShowNotification("Arx Control", ex.Message); }
             }
         }
 
@@ -552,6 +558,7 @@ namespace LCDControlStudio
             lastLedUpdate = now;
             if (!ledEnabled.Checked)
             {
+                ArxMetrics.LiveHex = "";
                 return;
             }
 
@@ -586,6 +593,9 @@ namespace LCDControlStudio
 
             keyboardLed.SetColor(color);
             ledPreview.BackColor = color;
+            // o Arx usa a cor escolhida para o teclado (a base, não a que pisca com a música)
+            ArxMetrics.KeyboardHex = "#" + ledBaseColor.R.ToString("x2") + ledBaseColor.G.ToString("x2") + ledBaseColor.B.ToString("x2");
+            ArxMetrics.LiveHex = color.R.ToString("x2") + color.G.ToString("x2") + color.B.ToString("x2");
             ledBandsLabel.Text = string.Format("Graves {0:0}% | Medios {1:0}% | Agudos {2:0}%", bass * 100, mid * 100, treble * 100);
         }
 
@@ -2256,6 +2266,8 @@ namespace LCDControlStudio
         public int Align;
         public int Anim;
         public int Ink;
+        // v3: item que fica só na tela do G19 (modo "tela inteira", espaço lógico 160x120 = 320x240 no G19)
+        public bool G19;
 
         public LayoutWidget Clone()
         {

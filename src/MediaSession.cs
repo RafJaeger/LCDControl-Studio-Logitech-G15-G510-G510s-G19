@@ -25,6 +25,50 @@ namespace LCDControlStudio
             return operation.Status == AsyncStatus.Completed ? operation.GetResults() : default(T);
         }
 
+        /// <summary>Capa do álbum do que está tocando (bytes da imagem) e uma chave "título|artista".</summary>
+        public static byte[] TryReadThumbnail(out string key)
+        {
+            key = null;
+            try
+            {
+                if (manager == null) manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+                if (manager == null) return null;
+                GlobalSystemMediaTransportControlsSession best = null;
+                foreach (GlobalSystemMediaTransportControlsSession session in manager.GetSessions())
+                {
+                    GlobalSystemMediaTransportControlsSessionPlaybackInfo info = session.GetPlaybackInfo();
+                    if (info != null && info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) { best = session; break; }
+                }
+                if (best == null) best = manager.GetCurrentSession();
+                if (best == null) return null;
+                GlobalSystemMediaTransportControlsSessionMediaProperties props = Wait(best.TryGetMediaPropertiesAsync());
+                if (props == null) return null;
+                key = (props.Title ?? "") + "|" + (props.Artist ?? "");
+                if (props.Thumbnail == null) return null;
+                Windows.Storage.Streams.IRandomAccessStreamWithContentType stream = Wait(props.Thumbnail.OpenReadAsync());
+                if (stream == null) return null;
+                try
+                {
+                    ulong size = stream.Size;
+                    if (size == 0 || size > 8000000) return null;
+                    Windows.Storage.Streams.DataReader reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+                    uint loaded = Wait((IAsyncOperation<uint>)reader.LoadAsync((uint)size));
+                    if (loaded == 0) return null;
+                    byte[] bytes = new byte[loaded];
+                    reader.ReadBytes(bytes);
+                    return bytes;
+                }
+                finally
+                {
+                    try { stream.Dispose(); } catch { }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>Retorna "Artista - Música" (ou null se o Windows não informar nada).</summary>
         public static string TryRead(out bool playing)
         {

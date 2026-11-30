@@ -332,6 +332,10 @@ namespace LCDControlStudio
                 {
                     continue;
                 }
+                if (widget.G19 != renderingG19Full)
+                {
+                    continue; // itens do G19 só aparecem na tela inteira do G19, e vice-versa
+                }
 
                 Color ink = InkColor(widget, palette);
                 if (widget.Anim == 3 && (DateTime.UtcNow.Millisecond / 500) == 1)
@@ -1612,7 +1616,10 @@ namespace LCDControlStudio
         // ------------------------------------------------------------------
         // G19 (320x240 colorido)
         // ------------------------------------------------------------------
-        internal static readonly string[] G19ModeItems = { "Painel completo (relógio + página + espectro)", "Só a página, ampliada no centro", "Só a página, esticada na tela toda" };
+        internal static readonly string[] G19ModeItems = { "Painel completo (relógio + página + espectro)", "Só a página, ampliada no centro", "Só a página, esticada na tela toda", "Tela inteira (editável, itens próprios do G19)" };
+        internal const int G19FullMode = 3;
+        internal const int G19LogicalHeight = 120;   // 160 x 120 lógicos = 320 x 240 no G19
+        private bool renderingG19Full;
 
         private Bitmap RenderColorFrame()
         {
@@ -1625,6 +1632,22 @@ namespace LCDControlStudio
                 using (Graphics g = Graphics.FromImage(bitmap))
                 {
                     g.Clear(palette.Background);
+                    if (g19Mode == G19FullMode)
+                    {
+                        // tela inteira: espaço lógico 160x120 ampliado 2x. Sem itens do G19 nesta página,
+                        // mostra os itens do G510 no meio (assim nada fica vazio).
+                        g19LayoutRect = new Rectangle(0, 0, W, H);
+                        bool own = PageHasG19Widgets(page);
+                        GraphicsState fs = g.Save();
+                        g.ScaleTransform(W / 160f, H / (float)G19LogicalHeight);
+                        g.SetClip(new Rectangle(0, 0, 160, G19LogicalHeight), CombineMode.Replace);
+                        if (!own) g.TranslateTransform(0, (G19LogicalHeight - 43) / 2f);
+                        renderingG19Full = own;
+                        try { RenderLayoutInto(g, palette, false); }
+                        finally { renderingG19Full = false; }
+                        g.Restore(fs);
+                        return bitmap;
+                    }
                     Rectangle layoutRect;
                     if (g19Mode == 2) layoutRect = new Rectangle(0, 0, W, H);
                     else if (g19Mode == 1) layoutRect = new Rectangle(0, (H - 86) / 2, W, 86);

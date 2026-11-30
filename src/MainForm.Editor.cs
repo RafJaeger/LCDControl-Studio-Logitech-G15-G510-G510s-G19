@@ -60,7 +60,7 @@ namespace LCDControlStudio
             for (int i = customWidgets.Count - 1; i >= 0; i--)
             {
                 LayoutWidget widget = customWidgets[i];
-                if (widget.Page != target) continue;
+                if (widget.Page != target || widget.G19 != EditingG19Full()) continue;
                 widgetListIndexes.Add(i);
                 string extra = widget.Type == "Texto" ? "  \"" + Short(widget.Text, 18) + "\"" : widget.Type == "Imagem/GIF" ? "  " + Short(Path.GetFileName(widget.Text ?? ""), 18) : "";
                 widgetList.Items.Add(WidgetLabel(widget.Type) + extra + "   (" + widget.X + ", " + widget.Y + ")");
@@ -224,7 +224,7 @@ namespace LCDControlStudio
                     case 3: widget.Width = 110; widget.Height = 20; break;
                     case 4: widget.X = 0; widget.Width = 160; break;
                     case 5: widget.Width = 48; widget.Height = 30; break;
-                    case 6: widget.X = 0; widget.Y = 0; widget.Width = 160; widget.Height = 43; break;
+                    case 6: widget.X = 0; widget.Y = 0; widget.Width = 160; widget.Height = EditorLogicalHeight(); break;
                 }
                 LoadGeometryIntoEditor(widget);
                 MarkProfileDirty();
@@ -262,7 +262,7 @@ namespace LCDControlStudio
                 ImportImageWidget();
                 return;
             }
-            AddWidgetAt(def.Id, Math.Max(0, (160 - def.W) / 2), Math.Max(0, (43 - def.H) / 2));
+            AddWidgetAt(def.Id, Math.Max(0, (160 - def.W) / 2), Math.Max(0, (EditorLogicalHeight() - def.H) / 2));
         }
 
         private void AddWidgetAt(string type, int x, int y)
@@ -286,6 +286,7 @@ namespace LCDControlStudio
             {
                 Type = type,
                 Page = EditorPage(),
+                G19 = EditingG19Full(),
                 X = x,
                 Y = y,
                 Width = def == null ? 60 : def.W,
@@ -304,8 +305,54 @@ namespace LCDControlStudio
             if (type == "Icone") { widget.Style = 5; }
             if (type == "XP oscilloscope") { widget.Style = 0; }
             widget.X = Math.Min(widget.X, Math.Max(0, 160 - widget.Width));
-            widget.Y = Math.Min(widget.Y, Math.Max(0, 43 - widget.Height));
+            widget.Y = Math.Min(widget.Y, Math.Max(0, EditorLogicalHeight() - widget.Height));
             return widget;
+        }
+
+        // ---------------- G19: tela inteira editável ----------------
+        /// <summary>Editando a tela inteira do G19 (prévia do G19 + modo "tela inteira").</summary>
+        private bool EditingG19Full()
+        {
+            return previewG19 && g19Mode == G19FullMode;
+        }
+
+        private int EditorLogicalHeight()
+        {
+            return EditingG19Full() ? G19LogicalHeight : 43;
+        }
+
+        private bool PageHasG19Widgets(LcdPage target)
+        {
+            for (int i = 0; i < customWidgets.Count; i++) if (customWidgets[i].Page == target && customWidgets[i].G19) return true;
+            return false;
+        }
+
+        /// <summary>Começa a tela do G19 com uma cópia dos itens do G510 desta página (centralizados).</summary>
+        private void CopyPageToG19()
+        {
+            LcdPage target = EditorPage();
+            List<LayoutWidget> source = customWidgets.Where(w => w.Page == target && !w.G19).ToList();
+            if (source.Count == 0) { ShowNotification("G19", Lang.T("Esta página não tem itens para copiar.")); return; }
+            if (PageHasG19Widgets(target) &&
+                MessageBox.Show(this, Lang.T("Esta página já tem itens na tela do G19. Trocar pelos itens do G510?"), "G19", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            PushUndo();
+            customWidgets.RemoveAll(w => w.Page == target && w.G19);
+            int offset = (G19LogicalHeight - 43) / 2;
+            foreach (LayoutWidget w in source)
+            {
+                LayoutWidget c = w.Clone();
+                c.G19 = true;
+                c.Y += offset;
+                customWidgets.Add(c);
+            }
+            previewG19 = true;
+            g19Mode = G19FullMode;
+            SyncOptionControls();
+            SyncPreviewButtons();
+            selectedWidgetIndex = -1;
+            RefreshWidgetList();
+            MarkProfileDirty();
+            ForcePreview();
         }
 
         private void ImportImageWidget()
@@ -331,7 +378,7 @@ namespace LCDControlStudio
                     widget.Width = Math.Max(4, (int)(image.Width * ratio));
                     widget.Height = Math.Max(4, (int)(image.Height * ratio));
                     widget.X = Math.Max(0, Math.Min(160 - widget.Width, at.X));
-                    widget.Y = Math.Max(0, Math.Min(43 - widget.Height, at.Y));
+                    widget.Y = Math.Max(0, Math.Min(EditorLogicalHeight() - widget.Height, at.Y));
                     widget.Style = image.Width > 160 || image.Height > 43 ? 2 : 0; // fotos grandes ficam melhores pontilhadas
                 }
             }
@@ -856,7 +903,8 @@ namespace LCDControlStudio
                 widget.Thickness.ToString(),
                 widget.Align.ToString(),
                 widget.Anim.ToString(),
-                widget.Ink.ToString()
+                widget.Ink.ToString(),
+                widget.G19 ? "1" : "0"
             });
         }
 
@@ -884,7 +932,8 @@ namespace LCDControlStudio
                 Thickness = parts.Length > 12 + o ? Math.Max(1, ParseInt(parts[12 + o], 1)) : 1,
                 Align = parts.Length > 13 + o ? ParseInt(parts[13 + o], 0) : 0,
                 Anim = parts.Length > 14 + o ? ParseInt(parts[14 + o], 0) : 0,
-                Ink = parts.Length > 15 + o ? ParseInt(parts[15 + o], 0) : 0
+                Ink = parts.Length > 15 + o ? ParseInt(parts[15 + o], 0) : 0,
+                G19 = parts.Length > 16 + o && parts[16 + o] == "1"
             };
             if (widget.Type == "CPU temp (MSI)") widget.Type = "CPU temp";
             if (widget.Type == "GPU temp (MSI)") widget.Type = "GPU temp";
@@ -1153,6 +1202,7 @@ namespace LCDControlStudio
             lcd.Dispose();
             audio.Dispose();
             keyboardLed.Dispose();
+            if (arxForm != null) { try { arxForm.Shutdown(); } catch { } }
             notifyIcon.Dispose();
             ClearImageCaches();
             if (previewFrame != null) previewFrame.Dispose();
