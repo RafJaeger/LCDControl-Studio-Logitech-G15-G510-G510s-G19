@@ -77,8 +77,8 @@ Funciona pelo **Logitech Gaming Software** (o G HUB não tem Arx): deixe o LGS a
 
 ## G19: tela inteira
 
-Em **Configurações → Tela do G19 → Tela inteira (editável)**, a tela do G19 tem itens próprios e dá para editar os 320x240 inteiros (ligue a prévia do G19).
-O botão **Copiar esta página do G510 para a tela do G19** começa a tela do G19 com os itens do G510. Os itens do G19 não aparecem no G510.
+Clique em **G19 (colorido)** na prévia: a tela inteira do G19 (320x240) fica editável. Na primeira vez, os itens do G510 daquela página são copiados para o G19 como ponto de partida.
+Os itens do G19 são próprios dele e não aparecem no G510. O modo fica em **Configurações → Tela do G19 → Tela inteira (editável)**, e o botão **Copiar esta página do G510 para a tela do G19** recomeça a tela do G19 a partir do G510.
 
 ## Compilar
 

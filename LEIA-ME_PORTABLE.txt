@@ -28,8 +28,9 @@ Arx Control (iPad / Android)
 
 G19: tela inteira
 -----------------
-- Configurações > Tela do G19 > "Tela inteira (editável)": edita os 320x240 inteiros.
-- "Copiar esta página do G510 para a tela do G19" começa com os itens do G510.
+- Clique em "G19 (colorido)" na prévia: a tela inteira (320x240) fica editável.
+- Na primeira vez, os itens do G510 da página são copiados para o G19 como ponto de partida.
+- "Copiar esta página do G510 para a tela do G19" (Configurações) recomeça a partir do G510.
 
 Observações
 -----------
