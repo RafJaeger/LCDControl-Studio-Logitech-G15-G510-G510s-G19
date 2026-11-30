@@ -145,6 +145,7 @@ namespace LCDControlStudio
             id = 0;
             ArxProfile p = new ArxProfile();
             p.settings.theme = "crt";
+            p.settings.language = Lang.English ? "en" : "pt";
 
             ArxGroup sys = new ArxGroup { name = "Sistema" };
             sys.pages.Add(new ArxPage

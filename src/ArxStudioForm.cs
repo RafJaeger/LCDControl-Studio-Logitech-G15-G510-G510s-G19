@@ -133,7 +133,11 @@ namespace LCDControlStudio
         public void Shutdown()
         {
             reallyExit = true;
-            Close();
+            timer.Stop();
+            if (saveDirty) { try { profile.Save(); saveDirty = false; } catch { } }
+            try { arx.Dispose(); } catch { }
+            try { metrics.Dispose(); } catch { }
+            if (IsHandleCreated) Close(); else Dispose();
         }
 
         private static string LoadApplet()
@@ -851,7 +855,7 @@ namespace LCDControlStudio
             {
                 lastData = now;
                 string data = metrics.Json;
-                arx.Send("d", B64(data));
+                if (profile.settings.enabled && arx.DeviceConnected) arx.Send("d", B64(data));
                 if (previewReady && Visible && WindowState != FormWindowState.Minimized && data != lastPreviewData)
                 {
                     lastPreviewData = data;
@@ -859,7 +863,7 @@ namespace LCDControlStudio
                 }
             }
 
-            if (metrics.ArtVersion != sentArtVersion || resyncArt)
+            if ((metrics.ArtVersion != sentArtVersion || resyncArt) && (arx.DeviceConnected || previewReady))
             {
                 sentArtVersion = metrics.ArtVersion; resyncArt = false;
                 string art = metrics.ArtUri;
@@ -871,7 +875,7 @@ namespace LCDControlStudio
             if ((now - lastSpectrum).TotalMilliseconds >= 1000.0 / fps)
             {
                 lastSpectrum = now;
-                if (NeedsSpectrum())
+                if ((arx.DeviceConnected || (previewReady && Visible)) && NeedsSpectrum())
                 {
                     string hex = metrics.SpectrumHex();
                     if (hex.Length > 0)

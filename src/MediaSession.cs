@@ -28,6 +28,12 @@ namespace LCDControlStudio
         /// <summary>Capa do álbum do que está tocando (bytes da imagem) e uma chave "título|artista".</summary>
         public static byte[] TryReadThumbnail(out string key)
         {
+            return TryReadThumbnail(null, out key);
+        }
+
+        /// <summary>Igual ao de cima, mas não lê a imagem de novo se a música (título|artista) for a mesma de lastKey.</summary>
+        public static byte[] TryReadThumbnail(string lastKey, out string key)
+        {
             key = null;
             try
             {
@@ -44,6 +50,7 @@ namespace LCDControlStudio
                 GlobalSystemMediaTransportControlsSessionMediaProperties props = Wait(best.TryGetMediaPropertiesAsync());
                 if (props == null) return null;
                 key = (props.Title ?? "") + "|" + (props.Artist ?? "");
+                if (lastKey != null && key == lastKey) return null;
                 if (props.Thumbnail == null) return null;
                 Windows.Storage.Streams.IRandomAccessStreamWithContentType stream = Wait(props.Thumbnail.OpenReadAsync());
                 if (stream == null) return null;
@@ -51,12 +58,14 @@ namespace LCDControlStudio
                 {
                     ulong size = stream.Size;
                     if (size == 0 || size > 8000000) return null;
-                    Windows.Storage.Streams.DataReader reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
-                    uint loaded = Wait((IAsyncOperation<uint>)reader.LoadAsync((uint)size));
-                    if (loaded == 0) return null;
-                    byte[] bytes = new byte[loaded];
-                    reader.ReadBytes(bytes);
-                    return bytes;
+                    using (Windows.Storage.Streams.DataReader reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0)))
+                    {
+                        uint loaded = Wait((IAsyncOperation<uint>)reader.LoadAsync((uint)size));
+                        if (loaded == 0) return null;
+                        byte[] bytes = new byte[loaded];
+                        reader.ReadBytes(bytes);
+                        return bytes;
+                    }
                 }
                 finally
                 {

@@ -108,7 +108,7 @@ namespace LCDControlStudio
         private void RefreshArt()
         {
             string key;
-            byte[] raw = MediaSessionReader.TryReadThumbnail(out key);
+            byte[] raw = MediaSessionReader.TryReadThumbnail(artKey, out key);
             if (key == null) key = "";
             if (key == artKey) return;
             artKey = key;

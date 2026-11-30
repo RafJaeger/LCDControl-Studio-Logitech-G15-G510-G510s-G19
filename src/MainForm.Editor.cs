@@ -51,6 +51,7 @@ namespace LCDControlStudio
 
         private void RefreshWidgetList()
         {
+            if (EditingG19Full()) EnsureG19Items(EditorPage());
             bool was = updatingEditor;
             updatingEditor = true;
             widgetList.BeginUpdate();
@@ -327,6 +328,23 @@ namespace LCDControlStudio
             return false;
         }
 
+        /// <summary>Se a página ainda não tem itens próprios do G19, copia os do G510 (centralizados) para poder editar a tela toda.</summary>
+        private void EnsureG19Items(LcdPage target)
+        {
+            if (PageHasG19Widgets(target)) return;
+            List<LayoutWidget> source = customWidgets.Where(w => w.Page == target && !w.G19).ToList();
+            if (source.Count == 0) return;
+            int offset = (G19LogicalHeight - 43) / 2;
+            foreach (LayoutWidget w in source)
+            {
+                LayoutWidget c = w.Clone();
+                c.G19 = true;
+                c.Y += offset;
+                customWidgets.Add(c);
+            }
+            MarkProfileDirty();
+        }
+
         /// <summary>Começa a tela do G19 com uma cópia dos itens do G510 desta página (centralizados).</summary>
         private void CopyPageToG19()
         {
@@ -455,6 +473,8 @@ namespace LCDControlStudio
             PushUndo();
             LayoutWidget copy = clipboardWidget.Clone();
             copy.Page = EditorPage();
+            copy.G19 = EditingG19Full();
+            if (!copy.G19 && copy.Y + copy.Height > 43) copy.Y = Math.Max(0, 43 - copy.Height);
             customWidgets.Add(copy);
             selectedWidgetIndex = customWidgets.Count - 1;
             RefreshWidgetList();

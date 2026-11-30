@@ -228,7 +228,14 @@ namespace LCDControlStudio
                 toolbar.Controls.Add(b);
             }
             previewMonoButton.Click += delegate { previewG19 = false; SyncPreviewButtons(); ForcePreview(); MarkProfileDirty(); };
-            previewG19Button.Click += delegate { previewG19 = true; SyncPreviewButtons(); ForcePreview(); MarkProfileDirty(); };
+            previewG19Button.Click += delegate
+            {
+                // no G19 a tela inteira é editável: entra direto no modo "tela inteira"
+                previewG19 = true;
+                if (g19Mode != G19FullMode) { g19Mode = G19FullMode; SyncOptionControls(); }
+                EnsureG19Items(EditorPage());
+                SyncPreviewButtons(); RefreshWidgetList(); ForcePreview(); MarkProfileDirty();
+            };
 
             sendToLcd.Text = "Mostrar no teclado";
             sendToLcd.Checked = true;
