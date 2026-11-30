@@ -73,7 +73,7 @@ Funciona pelo **Logitech Gaming Software** (o G HUB não tem Arx): deixe o LGS a
 - Visualizadores: barras, barras XP, LED, espelho, picos, osciloscópio (onda real do áudio), círculo, túnel, redemoinho, pontos, cidade, oceano, plasma, montanhas e partículas.
 - Atalhos: tocar/pausar, próxima, volume, abrir programa ou site, teclas de atalho, digitar texto.
 - Com o aparelho em pé, a página se reorganiza sozinha. Em **Configurações do Arx → Tipo de aparelho** dá para escolher Automático, Tablet ou Celular (no celular a barra fica compacta e a página rola).
-- As páginas ficam em `arx-perfil.json`, ao lado do programa.
+- As páginas ficam em `arx-perfil.json`, ao lado do programa. As telas padrão vêm do `ArxDefaultProfile.json`.
 
 ## G19: tela inteira
 

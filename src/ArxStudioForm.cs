@@ -1021,10 +1021,10 @@ namespace LCDControlStudio
 
         private void ResetToDefaults()
         {
-            if (MessageBox.Show(this, "Trocar todas as páginas pelas páginas prontas? As suas páginas atuais vão ser substituídas (fica uma cópia em perfil.json.antes).", "Páginas prontas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, "Trocar todas as páginas pelas páginas prontas? As suas páginas atuais vão ser substituídas (fica uma cópia em arx-perfil.json.antes).", "Páginas prontas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try { if (File.Exists(ArxProfile.PathOnDisk)) File.Copy(ArxProfile.PathOnDisk, ArxProfile.PathOnDisk + ".antes", true); } catch { }
             ArxSettings keep = profile.settings;
-            profile = ArxDefaults.Create();
+            profile = ArxProfile.LoadDefault();
             profile.settings = keep;
             curGroup = 0; curPage = 0; selected = null;
             Changed(); RefreshTree(); ShowPreviewPage();

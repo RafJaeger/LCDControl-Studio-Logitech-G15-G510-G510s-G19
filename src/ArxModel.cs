@@ -88,6 +88,34 @@ namespace LCDControlStudio
             {
                 try { File.Copy(PathOnDisk, PathOnDisk + ".com-erro", true); } catch { }
             }
+            return LoadDefault();
+        }
+
+        /// <summary>Arquivo com as telas padrão do Arx (vai junto com o programa).</summary>
+        public static string DefaultPathOnDisk
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ArxDefaultProfile.json"); }
+        }
+
+        /// <summary>Telas padrão: as do ArxDefaultProfile.json; se o arquivo não existir, as que vêm no código.</summary>
+        public static ArxProfile LoadDefault()
+        {
+            try
+            {
+                if (File.Exists(DefaultPathOnDisk))
+                {
+                    ArxProfile p = Json().Deserialize<ArxProfile>(File.ReadAllText(DefaultPathOnDisk, Encoding.UTF8));
+                    if (p != null && p.groups != null && p.groups.Count > 0)
+                    {
+                        p.Fix();
+                        p.settings.language = Lang.English ? "en" : "pt";   // idioma de quem está usando
+                        return p;
+                    }
+                }
+            }
+            catch
+            {
+            }
             return ArxDefaults.Create();
         }
 

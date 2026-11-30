@@ -16,6 +16,7 @@ Arquivos
 - settings_v3.txt     suas páginas e configurações (salvas sozinhas)
 - DefaultProfile.txt  perfil usado na primeira vez
 - arx-perfil.json     páginas do Arx Control (criado na primeira vez)
+- ArxDefaultProfile.json  telas padrão do Arx Control
 - Assets              imagens e GIFs
 - build.bat           recompila o app a partir da pasta src
 
