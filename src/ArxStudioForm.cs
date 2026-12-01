@@ -801,7 +801,6 @@ namespace LCDControlStudio
         // o layout enviado antes dela terminar de carregar. Reenviar de tempos em tempos resolve
         // (a página ignora se o conteúdo for o mesmo).
         private string lastLayoutB64;
-        private DateTime lastLayoutRefresh = DateTime.MinValue, lastArtRefresh = DateTime.MinValue;
         private DateTime lastBenchCheck = DateTime.MinValue;
         private volatile int arxConnecting;
         private volatile string arxStatusText;
@@ -864,18 +863,6 @@ namespace LCDControlStudio
                 }
             }
 
-            if (arx.DeviceConnected && lastLayoutB64 != null && (now - lastLayoutRefresh).TotalSeconds >= 60)
-            {
-                lastLayoutRefresh = now;
-                arx.Forget("l");
-                arx.Send("l", lastLayoutB64);
-            }
-            if (arx.DeviceConnected && (now - lastArtRefresh).TotalSeconds >= 120)
-            {
-                lastArtRefresh = now;
-                string artNow = metrics.ArtUri;
-                if (!string.IsNullOrEmpty(artNow)) { arx.Forget("art"); arx.Send("art", artNow); }
-            }
 
             if ((now - lastData).TotalMilliseconds >= profile.settings.dataMs)
             {
