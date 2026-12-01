@@ -79,7 +79,7 @@ var SPEC = [], SPECT = [], PEAK = [], VUL = 0, VUR = 0, VUT = [0, 0], VUP = [0, 
 for (var w0 = 0; w0 < 96; w0++) { WAVE.push(0); WAVET.push(0); }
 var BASS = 0, MID = 0, TREB = 0, LEVEL = 0, BEAT = 0, bassAvg = 0.1;
 // PULSE: 1 na batida e vai caindo; ENERGY: volume suavizado; MT: tempo que anda conforme a música (parado no silêncio)
-var LIVE = "", liveApplied = "", liveAt = 0;
+var LIVE = "", liveApplied = "", liveAt = 0, LIVE2 = "";
 var PULSE = 0, ENERGY = 0, MT = 0, lastBeatAt = 0, RX = [], beatTiles = false;
 var lastL = "", lastD = "", lastS = "", lastA = "", ART = "";
 var EDIT = false, SELECTED = 0, PREVIEW = false, EN = false, TH = null;
@@ -194,7 +194,7 @@ function lum(c) { var x = rgb(c); return (0.299 * x[0] + 0.587 * x[1] + 0.114 * 
 for (var thk in THEMES) THEMES[thk].id = thk;
 function theme() {
   var pg = page(), id = (pg && pg.theme) || S().theme || "hud", base = THEMES[id] || THEMES.hud;
-  var kb = S().followKeyboard !== false && D.kb && /^#[0-9a-f]{6}$/i.test(D.kb) && lum(D.kb) > 0.08 ? D.kb : "";
+  var kb = false && D.kb && /^#[0-9a-f]{6}$/i.test(D.kb) && lum(D.kb) > 0.08 ? D.kb : "";
   if (!kb) return base;
   var key = id + kb; if (KBT[key]) return KBT[key];
   var t = {}; for (var k in base) t[k] = base[k];
@@ -213,8 +213,10 @@ function theme() {
   t.kbBase = base;
   KBT[key] = t; return t;
 }
-function ink(t) { return (t && t.d && t.d.color) || (TH.id === "glass" && !TH.kbBase && S().accent) || TH.ink; }
-function ink2(t) { if (t && t.d && t.d.color) return TH.mono ? t.d.color : mix(t.d.color, TH.ink2, 0.5); return TH.ink2; }
+// Só os visualizadores de áudio seguem a cor do teclado; o resto da página fica com a cor do tema.
+function isVis(t) { return t && t.d && !t.d.color && (t.d.type === "spectrum" || t.d.type === "vu" || t.vinyl); }
+function ink(t) { if (liveApplied && isVis(t)) return liveApplied; return (t && t.d && t.d.color) || (TH.id === "glass" && !TH.kbBase && S().accent) || TH.ink; }
+function ink2(t) { if (liveApplied && isVis(t)) return LIVE2; if (t && t.d && t.d.color) return TH.mono ? t.d.color : mix(t.d.color, TH.ink2, 0.5); return TH.ink2; }
 function lcdBg() { return TH.lcd ? TH.lcd[0] : TH.bg; }
 function glowCss(c, k) { if (!TH.glow || !FX) return "none"; return "0 0 " + (6 * k * TH.glow) + "px " + rgba(c, 0.85) + (TH.glow > 1 ? ", 0 0 " + (16 * k) + "px " + rgba(c, 0.55) : ""); }
 function hot(r, base) { if (TH.mono) return base; return r < 0.6 ? base : (r < 0.85 ? (TH.id === "crt" ? "#e6ff3a" : "#ffc23d") : (TH.id === "crt" ? "#ff5a3a" : "#ff4d5e")); }
@@ -1761,7 +1763,6 @@ function build() {
   if (isSmall() && vw < 460) cls += " xs";
   document.body.className = cls;
   TH = theme();
-  if (liveApplied && !TH.lcd && S().followKeyboard !== false) { var cp = {}; for (var kk in TH) cp[kk] = TH[kk]; cp.ink = liveApplied; cp.ink2 = toHex(mix(liveApplied, "#ffffff", 0.45)); TH = cp; }
   drawBackground();
   if (!L) { stage.innerHTML = "<div id='msg'>Conectando ao PC...</div>"; return; }
   buildTabs();
@@ -1832,7 +1833,7 @@ function applyLayout(json) {
 }
 function applyData(json) {
   try { D = JSON.parse(json); } catch (e) { return; }
-  if ((D.kb || "") !== lastKb) { var first = lastKb === null; lastKb = D.kb || ""; if (!first || D.kb) { build(); } }
+
   for (var k in UNITS) { var v = D[k]; if (v == null) continue; var h = HIST[k] || (HIST[k] = []); h.push(v); if (h.length > 120) h.shift(); }
   if (D.s) for (var s in D.s) { var hs = HIST["s:" + s] || (HIST["s:" + s] = []); hs.push(D.s[s][0]); if (hs.length > 120) hs.shift(); }
   for (var i = 0; i < tiles.length; i++) { var t = tiles[i]; if (t.r.data && t.d.type !== "clock") { try { t.r.data(t); } catch (e) {} } }
@@ -1950,10 +1951,8 @@ function liveColor() {
 function applyLive() {
   var c = liveColor();
   if (!c || c === liveApplied) return;
-  liveApplied = c;
-  if (!TH.liveCopy) { var cp = {}; for (var kk in TH) cp[kk] = TH[kk]; cp.liveCopy = true; TH = cp; }  // não altera o tema original
-  TH.ink = c; TH.ink2 = toHex(mix(c, "#ffffff", 0.45));
-  for (var i = 0; i < tiles.length; i++) { tiles[i].cache = null; tiles[i].lutKey = null; tiles[i].palK = null; }
+  liveApplied = c; LIVE2 = toHex(mix(c, "#ffffff", 0.45));
+  for (var i = 0; i < tiles.length; i++) if (isVis(tiles[i])) { tiles[i].cache = null; tiles[i].lutKey = null; tiles[i].palK = null; }
 }
 
 // ================================================================ reação à música (batida)
