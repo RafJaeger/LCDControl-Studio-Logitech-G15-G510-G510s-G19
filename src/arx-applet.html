@@ -2060,8 +2060,9 @@ raf(loop);
 setInterval(function () { if (!PREVIEW) poll(); }, 150);
 // avisa o PC que a página (re)carregou, para ele mandar layout e dados na hora
 if (!PREVIEW) {
+  // e continua pedindo a cada 3 s enquanto não chegar o layout (o PC não fica mais reenviando tudo sozinho)
   setTimeout(function () { if (!L) report("ready"); }, 700);
-  setTimeout(function () { if (!L) report("ready"); }, 2500);
+  setInterval(function () { if (!L) report("ready"); }, 3000);
   // diagnóstico: se depois de alguns segundos ainda não tem layout, conta ao PC o que recebeu
   var dbgN = 0;
   var dbgT = setInterval(function () {
