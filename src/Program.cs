@@ -417,8 +417,10 @@ namespace LCDControlStudio
                 return localPath;
             }
 
+            // configuração antiga do AppData (versões de julho) só entra se não houver as páginas padrão;
+            // senão uma cópia nova do app abria com as páginas velhas no lugar das do DefaultProfile
             string roamingPath = RoamingSettingsPath();
-            if (File.Exists(roamingPath))
+            if (File.Exists(roamingPath) && !File.Exists(DefaultProfilePath()))
             {
                 try
                 {
